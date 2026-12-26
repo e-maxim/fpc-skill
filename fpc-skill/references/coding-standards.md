@@ -152,7 +152,7 @@ end;
 
 ### 5.2. Best Practices
 
-- **Size**: 6-10 lines max. Split if scrolling is needed.
+- **Size**: Prefer methods under 20 lines. Split if scrolling is needed. This is a guideline, not a strict limit — complex algorithms may legitimately be longer.
 - **Nesting**: 2-3 levels max. Use `Exit`, `Break`, `Continue`, `raise` to reduce nesting.
 - **Pure functions**: Same arguments = same result, no side effects.
 - **Inline**: For performance-critical methods.
