@@ -116,22 +116,62 @@ resourcestring
 
 ## 4. Event Handler Patterns
 
-### 4.1. Event Lifecycle
+### 4.1. Naming Rules
+
+**Event property names** — always `On` + PascalCase action:
 
 | Role | Convention | Example |
 |---|---|---|
-| Property (external) | `OnX` | `OnButtonClick` |
-| Field (internal) | `FOnX` | `FOnButtonClick` |
-| Event Type | `TOnXEvent` (without `On`!) | `TButtonClickEvent` |
-| Dispatcher | `DoX` | `DoButtonClick` |
+| Event property (external) | `On` + PascalCase | `OnButtonClick`, `OnBasketLoaded` |
+| Event field (internal) | `FOn` + PascalCase | `FOnButtonClick`, `FOnBasketLoaded` |
+| Event type | `TOn` + PascalCase + `Event` (without `On`!) | `TButtonClickEvent`, `TBasketLoadedEvent` |
+| Dispatcher | `Do` + PascalCase | `DoButtonClick`, `DoBasketLoaded` |
 
-### 4.2. Dispatcher Pattern
+**Dispatcher names** — always start with `Do` followed by PascalCase action.
+**Event property names** — always start with `On` followed by PascalCase action.
+
+### 4.2. Getter/Setter Rule for Events
+
+**Event properties are NOT allowed to have explicit getters or setters.**
+
+Event properties must use the default accessor (no `read`/`write` in the property declaration). The internal state is managed exclusively through:
+
+- Private event field (`FOnX`) — stores the event handler reference.
+- Dispatcher method (`DoX`) — invokes the event handler.
 
 ```pascal
-procedure TComponentName.DoEventName(const AParameter1, AParameter2: string);
+type
+  TMyComponent = class
+  private
+    FOnButtonClick: TButtonClickEvent;
+    // NO FOnButtonClick setter — do NOT write:
+    // property OnButtonClick: TButtonClickEvent read FOnButtonClick write FOnButtonClick;
+    // The default accessor is used automatically.
+
+  public
+    // Event property — NO explicit getter/setter
+    property OnButtonClick;
+
+    // Dispatcher — the ONLY way to trigger the event
+    procedure DoButtonClick;
+  end;
+
+procedure TMyComponent.DoButtonClick;
 begin
-  if Assigned(FOnEventName) then
-    FOnEventName(Self, AParameter1, AParameter2);
+  if Assigned(FOnButtonClick) then
+    FOnButtonClick(Self);
+end;
+```
+
+**Why:** Explicit getters/setters on event properties allow external code to replace the event handler directly, bypassing the dispatcher. This breaks the event invocation pattern and can cause issues with multiple subscribers.
+
+### 4.3. Dispatcher Pattern
+
+```pascal
+procedure TComponentName.DoButtonClick(const AParameter1, AParameter2: string);
+begin
+  if Assigned(FOnButtonClick) then
+    FOnButtonClick(Self, AParameter1, AParameter2);
 end;
 ```
 
@@ -401,6 +441,7 @@ param()  // Inline (avoid)
 | Class methods for utilities | Unnecessary abstraction | Regular functions |
 | Public fields | Breaks encapsulation | Use properties |
 | Default parameter values | Inconsistent across compilers | Avoid entirely |
+| Event property with getter/setter | Bypasses dispatcher, breaks event pattern | Use default accessor only |
 
 ### 16.2. Managed Type Operations
 
@@ -425,10 +466,11 @@ param()  // Inline (avoid)
 | Loop iterator | Capital `I, J, K` | `I`, `J` |
 | Constant | UPPER_CASE_WITH_UNDERSCORES | `MAX_RETRIES` |
 | ResourceString | `rs` + lowerCamelCase | `rsErrorFileNotFound` |
-| Event property | `OnX` | `OnButtonClick` |
-| Event field | `FOnX` | `FOnButtonClick` |
-| Event type | `TOnXEvent` | `TButtonClickEvent` |
-| Event dispatcher | `DoX` | `DoButtonClick` |
+| Event property | `On` + PascalCase | `OnButtonClick` |
+| Event field | `FOn` + PascalCase | `FOnButtonClick` |
+| Event type | `TOn` + PascalCase + `Event` | `TButtonClickEvent` |
+| Event dispatcher | `Do` + PascalCase | `DoButtonClick` |
+| Event getter/setter | **FORBIDDEN** | Use default accessor only |
 | Method name | Verb + noun | `LoadSettings` |
 | Unit name | PascalCase | `DataProcessor` |
 | Indentation | 2 spaces | (not tabs) |
