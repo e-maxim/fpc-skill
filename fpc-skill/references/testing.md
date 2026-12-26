@@ -1,5 +1,8 @@
 # Testing and Verification in Free Pascal
 
+**Version:** 1.0
+**Scope:** FPCUnit, unit tests, integration tests, regression tests, performance tests, test design, verification standards.
+
 ## 1. Purpose
 
 This document defines testing and verification practices for Free Pascal applications.

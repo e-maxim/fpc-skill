@@ -1,5 +1,8 @@
 # Graphics and Rendering Reference
 
+**Version:** 1.0
+**Scope:** LCL Canvas, Cairo, Pango, BGRABitmap, image formats, custom drawing, DPI-aware rendering, graphics performance.
+
 ## 1. Purpose
 
 This document defines engineering guidelines for graphics and rendering in Free Pascal applications using the LCL and related graphics libraries.
@@ -36,7 +39,7 @@ Example:
 
 ```pascal
 Canvas.Brush.Color := clBlue;
-Canvas_pen.Color := clBlack;
+Canvas.Pen.Color := clBlack;
 Canvas.Rectangle(10, 10, 100, 100);
 Canvas.TextOut(20, 30, 'Hello');
 ```

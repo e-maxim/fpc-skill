@@ -1,5 +1,8 @@
 # Object Pascal Language Reference for FPC
 
+**Version:** 1.0
+**Scope:** Free Pascal, Object Pascal, language semantics, type system, compiler modes, version-dependent features.
+
 ## 1. Purpose
 
 This document defines engineering guidelines for writing and analyzing Object Pascal code using Free Pascal.

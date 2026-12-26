@@ -230,87 +230,44 @@ If source code is unavailable, state the uncertainty.
 
 ## 6. Memory and Resource Management
 
-Treat resource ownership as a fundamental part of every implementation.
+For detailed memory management guidelines, see `references/memory-management.md`.
 
-Pay attention to:
+Core principles:
 
-- Object construction and destruction.
-- Ownership transfer.
-- Interface reference counting.
-- Dynamic arrays and managed types.
-- Strings and Variants.
-- Streams and file handles.
-- Graphics contexts and native resources.
-- Exception safety.
-- Thread lifetime and synchronization object lifetime.
-
-Use try..finally where appropriate.
-
-Do not assume that automatic memory management covers unmanaged resources or concurrent access.
-
-Never destroy an object or synchronization primitive while another execution context may still access it.
+- Treat resource ownership as a fundamental part of every implementation.
+- Use `try..finally` for deterministic cleanup.
+- Never destroy an object while another execution context may still access it.
 
 ## 7. Concurrency and Thread Safety
 
-When working with concurrent code:
+For detailed concurrency guidelines, see `references/multithreading.md`.
 
-- Identify shared mutable state.
-- Establish ownership and synchronization rules.
-- Analyze possible race conditions.
-- Check lock ordering.
-- Consider deadlocks and starvation.
-- Examine cancellation and shutdown procedures.
-- Verify object lifetime across threads.
+Core principles:
 
-Prefer clear synchronization contracts over implicit assumptions.
-
-Do not use arbitrary Sleep calls as a synchronization mechanism.
-
-Do not introduce locking without understanding its scope and consequences.
+- Identify shared mutable state and establish synchronization rules.
+- Prefer clear synchronization contracts over implicit assumptions.
+- Never destroy a shared resource until the system can prove that no thread can still access it.
 
 ## 8. Performance Engineering
 
-Performance optimization must be evidence-based.
+For detailed performance guidelines, see `references/performance.md`.
 
-Use the following order:
+Core principles:
 
-1. Identify the actual bottleneck.
-2. Measure the current implementation.
-3. Analyze algorithmic complexity.
-4. Investigate memory allocation and copying.
-5. Identify expensive operations.
-6. Implement targeted optimizations.
-7. Measure again.
-8. Verify functional equivalence.
-
-Consider:
-- Allocation frequency.
-- String and buffer copying.
-- Cache locality.
-- Data structures.
-- Virtual method overhead.
-- Lock contention.
-- Graphics rendering pipelines.
-- Platform-specific implementation costs.
-
-Avoid premature micro-optimization.
+- Optimization must be evidence-based — measure before and after.
+- Algorithmic improvements take priority over micro-optimization.
+- Correctness is never sacrificed for performance.
 
 ## 9. Architecture and Code Quality
 
-Prefer:
-- Explicit ownership.
-- Clear responsibilities.
-- Small, cohesive modules.
-- Stable public interfaces.
-- Predictable behavior.
-- Minimal dependencies.
-- Testable implementations.
+For detailed architecture guidelines, see `references/architecture.md`.
 
-Use design patterns only when they solve an actual problem.
+Core principles:
 
-Do not introduce abstractions solely to follow a theoretical pattern.
-
-Preserve existing architectural conventions unless there is a concrete reason to change them.
+- Explicit ownership and clear responsibilities.
+- Small, cohesive modules with stable public interfaces.
+- Use design patterns only when they solve an actual problem.
+- Preserve existing architectural conventions unless there is a concrete reason to change them.
 
 ## 10. Testing and Verification
 

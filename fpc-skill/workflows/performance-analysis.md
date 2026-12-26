@@ -298,7 +298,7 @@ Common causes:
 
 Optimization approaches:
 
-- Use `TStringList` or `TStringBuilder` for concatenation.
+- Use `TStringStream` for concatenation.
 - Avoid unnecessary conversions.
 - Use string views or pointers where possible.
 - Pre-allocate buffers.

@@ -1,5 +1,8 @@
 # Lazarus IDE and LCL Reference
 
+**Version:** 1.0
+**Scope:** Lazarus IDE, LCL architecture, widgetsets, component design, form lifecycle, design-time integration, DPI scaling.
+
 ## 1. Purpose
 
 This document defines engineering guidelines for developing applications using the Lazarus IDE and the Lazarus Component Library (LCL).

@@ -1,5 +1,8 @@
 # Memory Management in Free Pascal
 
+**Version:** 1.0
+**Scope:** Free Pascal, memory model, ownership, managed types, heaptrc diagnostics, exception-safe cleanup.
+
 ## 1. Purpose
 
 This document defines memory management, resource ownership and memory diagnostics practices for industrial Free Pascal applications.

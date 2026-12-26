@@ -1,5 +1,8 @@
 # FPC Compiler and Runtime
 
+**Version:** 1.0
+**Scope:** Free Pascal compiler architecture, RTL/FCL, version management, platform-specific implementation, source-based investigation.
+
 ## 1. Purpose
 
 This document describes the Free Pascal compiler architecture, runtime environment, standard libraries and principles for investigating their implementation.
