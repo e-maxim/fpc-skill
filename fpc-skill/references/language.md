@@ -547,25 +547,9 @@ A syntactically valid example is not sufficient proof of correct runtime behavio
 
 ## 16. Coding Standards
 
-Prefer:
-- Explicit types where they improve clarity.
-- Consistent naming.
-- Clear ownership.
-- Small cohesive methods.
-- Predictable side effects.
-- Explicit conversion at API boundaries.
-- Strongly typed interfaces.
+For detailed naming, formatting, and Pascal-specific style rules, see `references/coding-standards.md`.
 
-Avoid:
-- Unnecessary casts.
-- Unchecked pointer arithmetic.
-- Unclear Variant semantics.
-- Hidden ownership transfer.
-- Excessive implicit conversions.
-- Unsafe memory manipulation.
-- Unnecessary global state.
-
-Follow existing project conventions unless they create a concrete correctness or maintainability problem.
+This language reference focuses on semantics. Style conventions are documented separately.
 
 ## 17. Final Rule
 

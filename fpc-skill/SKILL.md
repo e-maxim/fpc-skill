@@ -178,7 +178,7 @@ Ensure:
 - Exception safety.
 - Correct object ownership.
 - Appropriate synchronization.
-- Consistent naming and formatting.
+- Consistent naming and formatting — see `references/coding-standards.md`.
 
 ### Step 5. Verify
 
@@ -322,6 +322,7 @@ Load the relevant workflow instructions:
 
 Load relevant technical references:
 
+- `references/coding-standards.md` — naming, formatting, Pascal patterns.
 - `references/language.md`
 - `references/compiler-and-runtime.md`
 - `references/memory-management.md`
