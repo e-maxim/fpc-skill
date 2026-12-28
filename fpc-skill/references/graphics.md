@@ -1,41 +1,18 @@
 # Graphics and Rendering Reference
 
-**Version:** 1.0
-**Scope:** LCL Canvas, Cairo, Pango, BGRABitmap, image formats, custom drawing, DPI-aware rendering, graphics performance.
+**Version:** 1.0 | **Scope:** LCL Canvas, Cairo, Pango, BGRABitmap, image formats, custom drawing, DPI rendering, graphics performance.
 
 ## 1. Purpose
 
-This document defines engineering guidelines for graphics and rendering in Free Pascal applications using the LCL and related graphics libraries.
+Guidelines for graphics/rendering in FPC apps using LCL and related libraries. Covers: LCL Canvas, Cairo, Pango, BGRABitmap, image formats, custom drawing, DPI rendering, graphics performance.
 
-It covers:
+Distinguish: LCL Canvas ops, Cairo ops, widgetset-specific rendering behavior.
 
-- LCL Canvas API.
-- Cairo rendering.
-- Pango text rendering.
-- BGRABitmap.
-- Image formats and manipulation.
-- Custom drawing and painting.
-- DPI-aware rendering.
-- Performance considerations for graphics.
+## 2. LCL Canvas
 
-The agent must distinguish between LCL Canvas operations, Cairo operations, and widgetset-specific rendering behavior.
+### 2.1 Basics
 
-## 2. LCL Canvas API
-
-### 2.1. Canvas basics
-
-The LCL Canvas provides a device-independent drawing surface.
-
-Key operations:
-
-- Drawing lines, rectangles, ellipses, and polygons.
-- Filling shapes with colors or brushes.
-- Drawing text.
-- Drawing images and bitmaps.
-- Coordinate transformation.
-- Clipping.
-
-Example:
+Device-independent drawing surface: lines, rectangles, ellipses, polygons, fills, text, images, coordinate transforms, clipping.
 
 ```pascal
 Canvas.Brush.Color := clBlue;
@@ -44,148 +21,52 @@ Canvas.Rectangle(10, 10, 100, 100);
 Canvas.TextOut(20, 30, 'Hello');
 ```
 
-### 2.2. Canvas properties
+### 2.2 Properties
 
 | Property | Purpose |
 |---|---|
 | `Pen` | Line drawing (color, width, style) |
 | `Brush` | Filling (color, style, bitmap) |
-| `Font` | Text rendering (family, size, style, color) |
+| `Font` | Text (family, size, style, color) |
 | `PenStyle` | Line style (solid, dash, dot, clear) |
-| `BrushStyle` | Fill style (solid, horizontal, cross, diagonal, clear) |
+| `BrushStyle` | Fill style |
 | `ClipRect` | Clipping region |
-| `PenMode` | Raster operation mode |
-| `PenDx, PenDy` | Pen pattern offset |
 
-### 2.3. Coordinate systems
+### 2.3 Coordinates
 
-Canvas coordinates are device-dependent:
+Origin (0,0) = top-left. X right, Y down. Pixels (unless transformed). Use `WorldTransform`/`Matrix` for transforms.
 
-- Origin (0, 0) is typically the top-left corner.
-- X increases to the right.
-- Y increases downward.
-- Coordinates are in pixels (unless transformed).
-
-Use `WorldTransform` or `Matrix` for coordinate transformations.
-
-### 2.4. Clipping
-
-Clipping restricts drawing to a specific region:
-
-```pascal
-Canvas.ClipRect := Rect(10, 10, 100, 100);
-```
-
-Clipping affects all subsequent drawing operations until cleared.
-
-Save and restore the clipping region when using it locally:
+### 2.4 Clipping
 
 ```pascal
 OldClip := Canvas.ClipRect;
 try
   Canvas.ClipRect := NewClip;
-  // Draw within clip.
+  // Draw.
 finally
   Canvas.ClipRect := OldClip;
 end;
 ```
 
-## 3. Cairo Rendering
+## 3. Cairo
 
-### 3.1. Cairo overview
+2D graphics library for GTK2/GTK3 widgetsets. Vector drawing, anti-aliasing, PDF/SVG/PNG surfaces, gradients, paths, Pango text.
 
-Cairo is a 2D graphics library used by GTK2 and GTK3 widgetsets.
+LCL uses Cairo internally for GTK. Direct access: `LCLCairo` unit (when Cairo backend enabled), widgetset-specific handles. **Use sparingly — only when LCL Canvas insufficient.**
 
-Cairo provides:
+When using directly: manage context lifecycle, restore state after mods, account for DPI, aware of widgetset version diffs.
 
-- Vector-based drawing.
-- Anti-aliased rendering.
-- PDF, SVG, and PNG surface support.
-- Gradient fills.
-- Path-based drawing.
-- Text rendering with Pango integration.
+## 4. Pango
 
-### 3.2. Cairo and LCL
+Text layout/rendering for GTK. Complex layout (RTL, bidi), font fallback, kerning/ligatures, line breaking, complex scripts.
 
-The LCL uses Cairo internally for GTK widgetset rendering.
+**Text appearance differs between widgetsets:** Win32/Win64 = GDI/Direct2D, GTK2/GTK3 = Pango. Font selection, spacing, anti-aliasing may differ. **Don't assume text dimensions identical across widgetsets.**
 
-Direct Cairo access is available through:
-
-- `LCLCairo` unit (when Cairo backend is enabled).
-- Widgetset-specific cairo handles.
-
-Direct Cairo access should be used sparingly and only when LCL Canvas operations are insufficient.
-
-### 3.3. Cairo considerations
-
-When using Cairo directly:
-
-- Manage the cairo context lifecycle.
-- Restore cairo state after modifications.
-- Account for DPI differences.
-- Be aware of widgetset version differences.
-
-## 4. Pango Text Rendering
-
-### 4.1. Pango overview
-
-Pango is a text layout and rendering library used by GTK widgetsets.
-
-Pango provides:
-
-- Complex text layout (RTL, bi-directional).
-- Font fallback and selection.
-- Font features (kerning, ligatures).
-- Line breaking and wrapping.
-- Text shaping for complex scripts.
-
-### 4.2. Pango and LCL
-
-The LCL uses Pango for text rendering on GTK widgetsets.
-
-Text rendering may differ between widgetsets:
-
-- Win32/Win64 — GDI or Direct2D text rendering.
-- GTK2/GTK3 — Pango text rendering.
-
-Text appearance (font selection, spacing, anti-aliasing) may differ between widgetsets.
-
-Do not assume that text dimensions are identical across widgetsets.
-
-### 4.3. Text measurement
-
-Measure text for layout:
-
-```pascal
-Width := Canvas.TextWidth('Text');
-Height := Canvas.TextHeight('Text');
-```
-
-For more precise measurement:
-
-- Use `GetTextExtent` for full text metrics.
-- Use `Canvas.PixelsPerInch` for DPI-aware sizing.
-
-Text metrics vary by font, DPI, and widgetset.
+Measure: `Canvas.TextWidth('Text')`, `Canvas.TextHeight('Text')`. Precise: `GetTextExtent`, `Canvas.PixelsPerInch` for DPI.
 
 ## 5. BGRABitmap
 
-### 5.1. BGRABitmap overview
-
-BGRABitmap is a graphics library built on top of GraphX/LCL Canvas.
-
-BGRABitmap provides:
-
-- In-memory bitmap manipulation.
-- Advanced drawing primitives.
-- Gradient fills.
-- Transparency and alpha blending.
-- Image filters.
-- Geometric transformations.
-
-### 5.2. BGRABitmap usage
-
-BGRABitmap operates on `TBGRABitmap` objects:
+In-memory bitmap manipulation, advanced primitives, gradients, transparency/alpha, filters, geometric transforms.
 
 ```pascal
 Bitmap := TBGRABitmap.Create(Width, Height);
@@ -198,51 +79,11 @@ finally
 end;
 ```
 
-### 5.3. BGRABitmap and LCL integration
+Display in LCL: render to TBGRABitmap in memory, copy to Canvas with `Draw`/`PutImage`, `dmDrawWithTransparency` for alpha.
 
-To display a BGRABitmap in an LCL control:
-
-- Render to `TBGRABitmap` in memory.
-- Copy to LCL Canvas using `PutImage` or `Draw`.
-- Use `dmDrawWithTransparency` for alpha blending.
-
-Example:
-
-```pascal
-procedure TMyControl.Paint;
-var
-  Bitmap: TBGRABitmap;
-begin
-  Bitmap := TBGRABitmap.Create(ClientWidth, ClientHeight);
-  try
-    // Draw on Bitmap.
-    Bitmap.Rectangle(10, 10, 100, 100, BGRABlue, dgHorizontal);
-
-    // Copy to Canvas.
-    Canvas.Draw(0, 0, Bitmap);
-  finally
-    Bitmap.Free;
-  end;
-end;
-```
-
-### 5.4. BGRABitmap performance
-
-BGRABitmap is generally fast for:
-
-- In-memory rendering.
-- Complex fills and gradients.
-- Transparency and alpha blending.
-
-For simple drawing operations, LCL Canvas may be faster due to less overhead.
-
-Do not create and destroy `TBGRABitmap` objects in tight loops. Reuse them.
+**Performance:** fast for in-memory rendering, complex fills, gradients, alpha blending. Simple ops: LCL Canvas may be faster (less overhead). **Don't create/destroy TBGRABitmap in tight loops — reuse.**
 
 ## 6. Image Formats
-
-### 6.1. Supported formats
-
-LCL supports various image formats through `Graphics` and `ImageEn` (optional):
 
 | Format | Unit | Notes |
 |---|---|---|
@@ -253,21 +94,9 @@ LCL supports various image formats through `Graphics` and `ImageEn` (optional):
 | SVG | `SVGImage` | Requires SVG support |
 | ICO | `Graphics` | Windows icons |
 
-### 6.2. Image loading
+**Selection:** BMP = uncompressed/large/fast I/O, PNG = lossless/transparency/UI elements, JPEG = lossy/small/photographs, GIF = limited colors/animation, SVG = vector/scalable/icons.
 
-Load images from files:
-
-```pascal
-Bitmap := TBMPImage.Create;
-try
-  Bitmap.LoadFromFile('image.bmp');
-  Canvas.Draw(0, 0, Bitmap);
-finally
-  Bitmap.Free;
-end;
-```
-
-For PNG:
+Load/save with `try..finally`:
 
 ```pascal
 PNG := TPNGImage.Create;
@@ -279,44 +108,13 @@ finally
 end;
 ```
 
-### 6.3. Image saving
-
-Save images to files:
-
-```pascal
-Bitmap := TBMPImage.Create;
-try
-  Bitmap.SetSize(200, 200);
-  Bitmap.Canvas.Rectangle(10, 10, 100, 100);
-  Bitmap.SaveToFile('output.bmp');
-finally
-  Bitmap.Free;
-end;
-```
-
-### 6.4. Format selection
-
-Choose image formats based on:
-
-- **BMP** — uncompressed, large files, fast I/O.
-- **PNG** — lossless, transparency, good for UI elements.
-- **JPEG** — lossy, small files, good for photographs.
-- **GIF** — limited colors, animation support.
-- **SVG** — vector, scalable, good for icons and logos.
-
 ## 7. Custom Drawing
 
-### 7.1. Custom controls
+### 7.1 Controls
 
-Custom controls override `Paint`:
+Override `Paint`:
 
 ```pascal
-type
-  TMyControl = class(TCustomControl)
-  protected
-    procedure Paint; override;
-  end;
-
 procedure TMyControl.Paint;
 begin
   inherited;
@@ -325,20 +123,9 @@ begin
 end;
 ```
 
-### 7.2. Double buffering
+### 7.2 Double Buffering
 
-Double buffering prevents flicker:
-
-- Draw to an off-screen buffer.
-- Copy the buffer to the screen in one operation.
-
-LCL controls support double buffering through:
-
-- `DoubleBuffered` property (form-level).
-- `WS_EX_DOUBLEBUFFER` window style (Win32).
-- Cairo automatic double buffering (GTK).
-
-For custom controls, implement manual double buffering:
+Prevent flicker: draw to off-screen buffer, copy to screen in one op. LCL: `DoubleBuffered` property (form-level), `WS_EX_DOUBLEBUFFER` (Win32), Cairo auto (GTK). Custom controls: manual.
 
 ```pascal
 procedure TMyControl.Paint;
@@ -347,10 +134,7 @@ var
 begin
   Buffer := TBGRABitmap.Create(ClientWidth, ClientHeight);
   try
-    // Draw on buffer.
     Buffer.Rectangle(10, 10, 100, 100, BGRABlue);
-
-    // Copy to canvas.
     Buffer.Draw(Canvas, 0, 0, False);
   finally
     Buffer.Free;
@@ -358,142 +142,60 @@ begin
 end;
 ```
 
-### 7.3. Partial repaint
+### 7.3 Partial Repaint
 
-Minimize repaint area:
+Invalidate only changed region: `InvalidateRect`, `ClipRect`, avoid full repaint when partial sufficient.
 
-- Use `InvalidateRect` to invalidate only the changed region.
-- Use `ClipRect` to restrict drawing.
-- Avoid full repaint when partial repaint is sufficient.
+### 7.4 Animation
 
-### 7.4. Animation
-
-For smooth animation:
-
-- Use `TTimer` or `TThread` for animation timing.
-- Use double buffering to prevent flicker.
-- Repaint only the changed region.
-- Use `Invalidate` to request repaint.
-
-Do not use `Sleep` in the main thread for animation timing.
+`TTimer` or `TThread` for timing, double buffering, repaint only changed region, `Invalidate` to request repaint. **Don't use `Sleep` in main thread for animation.**
 
 ## 8. DPI-Aware Rendering
 
-### 8.1. DPI handling
-
-DPI-aware rendering requires:
-
-- Detecting the current DPI.
-- Scaling drawing operations by DPI factor.
-- Using DPI-aware font sizes.
-- Loading appropriate image resolutions.
-
-### 8.2. DPI detection
+### 8.1 Detection
 
 ```pascal
 DPI := Canvas.PixelsPerInch;
 DPIFactor := DPI / 96.0;
 ```
 
-Standard DPI is 96 (100%). HiDPI displays are typically 144 (150%) or 192 (200%).
+Standard = 96 (100%). HiDPI = 144 (150%) or 192 (200%).
 
-### 8.3. DPI-scaled drawing
-
-Scale drawing operations:
+### 8.2 Scaling
 
 ```pascal
 ScaledX := Round(X * DPIFactor);
 ScaledY := Round(Y * DPIFactor);
-ScaledSize := Round(Size * DPIFactor);
 ```
 
-### 8.4. DPI and fonts
+### 8.3 Fonts
 
-Font sizes should be DPI-aware:
+Point sizes DPI-independent (1pt = 1/72 inch). Pixel sizes DPI-dependent. **Use point sizes for consistent appearance.**
 
-- Point sizes are DPI-independent (1 point = 1/72 inch).
-- Pixel sizes are DPI-dependent.
-- Use point sizes for consistent appearance.
+## 9. Performance
 
-## 9. Performance Considerations
+**Drawing:** batch ops, avoid redundant drawing, invalidate only changed regions, double buffer.
 
-### 9.1. Drawing frequency
+**Images:** cache loaded images, don't reload on every paint, release when no longer needed.
 
-Minimize drawing operations:
+**Complex rendering:** BGRABitmap for in-memory compositing, Cairo for vector (GTK), hardware acceleration where available (Direct2D, OpenGL).
 
-- Batch similar operations.
-- Avoid redundant drawing.
-- Invalidate only changed regions.
-- Use double buffering.
+**Text:** expensive — cache dimensions, avoid frequent font changes, `TextOut` for simple, Pango for complex.
 
-### 9.2. Image caching
+## 10. Checklist
 
-Cache loaded images:
+**Canvas:** ops correct, pen/brush set before drawing, clipping managed, transforms accounted for.
 
-- Do not reload images on every paint.
-- Use a cache for frequently used images.
-- Release cached images when no longer needed.
+**Custom drawing:** double buffering prevents flicker, partial repaint used, animation uses proper timing.
 
-### 9.3. Complex rendering
+**Images:** correct format loaded, images cached, resources released.
 
-For complex rendering:
+**DPI:** drawing DPI-scaled, fonts DPI-aware, images in appropriate resolutions.
 
-- Use BGRABitmap for in-memory compositing.
-- Use Cairo for vector rendering (GTK widgetsets).
-- Use hardware acceleration where available (Direct2D, OpenGL).
+**Performance:** ops batched, images cached, complex rendering uses appropriate libs.
 
-### 9.4. Text rendering
+## 11. Final Standard
 
-Text rendering is expensive:
+Graphics suitable when: (1) correct/consistent across widgetsets, (2) double buffering prevents flicker, (3) DPI scaling handled, (4) image resources managed, (5) performance acceptable, (6) custom controls follow LCL conventions.
 
-- Cache text dimensions when possible.
-- Avoid frequent font changes.
-- Use `TextOut` for simple text, Pango for complex text.
-
-## 10. Graphics Reference Checklist
-
-### Canvas operations
-
-- [ ] Canvas operations are used correctly.
-- [ ] Pen and brush properties are set before drawing.
-- [ ] Clipping is managed correctly.
-- [ ] Coordinate transformations are accounted for.
-
-### Custom drawing
-
-- [ ] Double buffering prevents flicker.
-- [ ] Partial repaint is used where possible.
-- [ ] Animation uses proper timing (not Sleep).
-
-### Image handling
-
-- [ ] Images are loaded from the correct format.
-- [ ] Images are cached to avoid reload.
-- [ ] Image resources are released properly.
-
-### DPI awareness
-
-- [ ] Drawing operations are DPI-scaled.
-- [ ] Font sizes are DPI-aware.
-- [ ] Images are available in appropriate resolutions.
-
-### Performance
-
-- [ ] Drawing operations are batched.
-- [ ] Images are cached.
-- [ ] Complex rendering uses appropriate libraries.
-
-## 11. Final Engineering Standard
-
-Graphics and rendering code is considered suitable when:
-
-1. Drawing is correct and consistent across widgetsets.
-2. Double buffering prevents flicker.
-3. DPI scaling is handled appropriately.
-4. Image resources are managed correctly.
-5. Performance is acceptable for the expected usage.
-6. Custom controls follow LCL painting conventions.
-
-The objective is not merely to draw on the screen.
-
-The objective is to produce clear, performant, and cross-platform visual output suitable for industrial applications.
+Objective: clear, performant, cross-platform visual output for industrial applications.

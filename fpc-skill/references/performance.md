@@ -1,153 +1,60 @@
 # Performance Engineering
 
-**Version:** 1.0  
-**Scope:** Free Pascal, RTL/FCL, Lazarus, algorithms, memory management, multithreading, graphics and system-level optimization.
+**Version:** 1.0 | **Scope:** FPC, RTL/FCL, Lazarus, algorithms, memory, multithreading, graphics, system optimization.
 
 ## 1. Purpose
 
-This document defines engineering practices for analyzing and optimizing the performance of Free Pascal applications.
+Identify bottlenecks, optimize algorithms before low-level details, reduce allocation/copying, improve CPU/memory efficiency, optimize multithreading/graphics, preserve correctness/compatibility, measure/document results.
 
-The primary goals are:
-
-- Identify actual performance bottlenecks.
-- Optimize algorithms before low-level implementation details.
-- Reduce unnecessary memory allocation and copying.
-- Improve CPU and memory efficiency.
-- Optimize multithreaded workloads.
-- Improve graphics and rendering performance.
-- Preserve correctness and compatibility.
-- Measure and document optimization results.
-
-Performance optimization must be evidence-driven. Do not optimize code based solely on intuition or assumptions.
+**Optimization must be evidence-driven. Don't optimize based on intuition.**
 
 ## 2. Core Principles
 
-### 2.1. Measure before optimizing
+### 2.1 Measure before optimizing
 
-Before changing implementation details:
+Define problem → identify workload → establish baseline → measure time/resources → locate bottleneck → form hypothesis → implement smallest change → repeat measurements under equivalent conditions. **No claim of success without measurements.**
 
-1. Define the performance problem.
-2. Identify the affected workload.
-3. Establish a reproducible baseline.
-4. Measure execution time and resource consumption.
-5. Locate the bottleneck.
-6. Form a hypothesis.
-7. Implement the smallest relevant change.
-8. Repeat measurements under equivalent conditions.
+### 2.2 Optimize dominant cost
 
-Do not claim an optimization is successful without measurements.
+Largest gains from eliminating unnecessary work, not faster instructions. Priority: (1) algorithmic complexity → (2) unnecessary ops → (3) excessive alloc/copy → (4) cache/memory access → (5) sync overhead → (6) expensive lib/sys calls → (7) compiler/instruction-level. **Don't optimize small method if bottleneck elsewhere.**
 
-### 2.2. Optimize the dominant cost
+### 2.3 Preserve correctness
 
-The largest performance gains usually come from eliminating unnecessary work rather than making individual instructions faster.
+Optimization ≠ improvement if it introduces: incorrect results, data races, memory corruption, UB, platform failures, unstable rendering, hard-to-reproduce defects. **Verify correctness before and after.**
 
-Prioritize:
+### 2.4 Understand workload
 
-1. Algorithmic complexity.
-2. Unnecessary operations.
-3. Excessive allocations and copies.
-4. Cache and memory access patterns.
-5. Synchronization overhead.
-6. Expensive library or system calls.
-7. Compiler-level and instruction-level optimizations.
+Performance depends on: input distribution, execution environment. Consider: typical/worst-case sizes, op frequency, data locality, concurrency, memory pressure, cache, CPU arch, OS, ext lib versions. **Synthetic microbenchmark may make real app slower.**
 
-Do not spend time optimizing a small method if the actual bottleneck is elsewhere.
+## 3. Establishing Baseline
 
-### 2.3. Preserve correctness
-
-An optimization is not an improvement if it introduces:
-
-- Incorrect results.
-- Data races.
-- Memory corruption.
-- Undefined behavior.
-- Platform-specific failures.
-- Unstable rendering.
-- Difficult-to-reproduce defects.
-
-Correctness must be verified before and after performance changes.
-
-### 2.4. Understand the workload
-
-Performance depends on the actual input distribution and execution environment.
-
-Consider:
-
-- Typical and worst-case input sizes.
-- Frequency of operations.
-- Data locality.
-- Concurrency level.
-- Memory pressure.
-- Cache behavior.
-- CPU architecture.
-- Operating system.
-- External library versions.
-
-An optimization for a synthetic microbenchmark may make the real application slower.
-
-## 3. Establishing a Baseline
-
-### 3.1. Define measurable metrics
-
-Choose metrics appropriate to the problem.
+### 3.1 Metrics
 
 | Metric | Purpose |
 |---|---|
-| Execution time | Overall operation duration |
-| Throughput | Operations per unit of time |
-| Latency | Time required to complete an individual operation |
+| Execution time | Operation duration |
+| Throughput | Ops per time unit |
+| Latency | Time per op |
 | CPU utilization | Processor consumption |
-| Peak memory | Maximum memory usage |
-| Allocation count | Allocation overhead |
-| Memory bandwidth | Data transfer pressure |
-| Lock contention | Synchronization overhead |
+| Peak memory | Max usage |
+| Allocation count | Alloc overhead |
+| Lock contention | Sync overhead |
 | Frame time | Rendering responsiveness |
-| Startup time | Application initialization cost |
+| Startup time | Init cost |
 
-Do not use a single metric to represent overall performance when the workload has several important characteristics.
+**Don't use single metric for multi-characteristic workload.**
 
-### 3.2. Repeat measurements
+### 3.2 Repeat Measurements
 
-Measurements are affected by:
+Affected by: OS scheduling, background processes, CPU scaling, cache state, disk caching, memory state, thermal throttling. **Use repeated runs, compare distributions, not single execution.**
 
-- Operating-system scheduling.
-- Background processes.
-- CPU frequency scaling.
-- Cache state.
-- Disk caching.
-- Memory allocation state.
-- Thermal throttling.
+For latency: record P50, P95, P99, max. Average hides long pauses.
 
-Use repeated runs and compare distributions rather than relying on one execution.
+### 3.3 Control Environment
 
-For latency-sensitive operations, record percentiles such as:
+Record: FPC/Lazarus version, target OS, CPU arch, compiler options, build mode, ext lib versions, input dataset, benchmark config. **Compare same environment and equivalent workloads.**
 
-- Median (P50).
-- P95.
-- P99.
-- Maximum, where meaningful.
-
-Average execution time alone can hide occasional long pauses.
-
-### 3.3. Control the environment
-
-Record:
-
-- FPC version.
-- Lazarus version, when applicable.
-- Target operating system.
-- CPU architecture.
-- Compiler options.
-- Build mode.
-- External library versions.
-- Input dataset.
-- Benchmark configuration.
-
-Compare implementations using the same environment and equivalent workloads.
-
-### 3.4. Baseline documentation
-
-For significant optimization work, record:
+### 3.4 Documentation
 
 ```text
 Operation:
@@ -156,640 +63,201 @@ Environment:
 Compiler:
 Build mode:
 Optimization options:
-
-Baseline:
-  Execution time:
-  Throughput:
-  Peak memory:
-  Other relevant metrics:
-
+Baseline: time/throughput/memory/other
 Expected bottleneck:
 Measurement method:
 ```
 
-This makes results reproducible and helps identify later regressions.
-
 ## 4. Algorithmic Optimization
 
-### 4.1. Complexity first
+### 4.1 Complexity First
 
-Evaluate algorithmic complexity before changing low-level code.
+O(1) → O(log n) → O(n) → O(n log n) → O(n²). **O(n²) → O(n log n) > optimizing individual ops.**
 
-Typical complexity classes:
+### 4.2 Reduce Repeated Work
 
-| Complexity | Example |
-|---|---|
-| O(1) | Direct indexed access |
-| O(log n) | Binary search |
-| O(n) | Linear traversal |
-| O(n log n) | Efficient comparison sorting |
-| O(n²) | Nested full traversal |
+Repeated calculations, string conversions, parsing, searches, object construction, temp collection alloc, expensive property access. Cache only when lifetime/invalidation clear. **Avoid stale data or complex sync from caches.**
 
-Replacing an O(n²) algorithm with an O(n log n) algorithm can provide a much larger improvement than optimizing individual operations.
+### 4.3 Data Structures
 
-### 4.2. Reduce repeated work
+Choose based on access patterns: arrays (contiguous, indexed), dynamic arrays (resizable), linked (stable node refs, frequent insert), hash tables (key lookup), sorted arrays/trees (ordered lookup), queues (producer-consumer). **Don't choose by asymptotic complexity alone — memory locality and alloc overhead dominate real perf.**
 
-Look for:
+### 4.4 Batch Operations
 
-- Repeated calculations.
-- Repeated string conversions.
-- Repeated parsing.
-- Duplicate searches.
-- Unnecessary object construction.
-- Repeated allocation of temporary collections.
-- Repeated access to expensive properties.
+Replace many small ops with fewer larger: file writes, DB ops, rendering updates, notifications, queue processing. Reduces API overhead, sync, context switching.
 
-Cache intermediate results only when their lifetime and invalidation rules are clear.
+## 5. Memory and Allocation
 
-Avoid introducing caches that create stale data or complex synchronization requirements.
+### 5.1 Allocation Overhead
 
-### 4.3. Select appropriate data structures
+Frequent heap alloc reduces perf via: allocator overhead, fragmentation, sync inside managers, cache misses, memory pressure. **Identify allocation-heavy code before introducing pools.**
 
-Choose structures based on actual access patterns.
+### 5.2 Managed Types
 
-Consider:
+Auto-managed: long strings, dynamic arrays, ref-counted interfaces, Variants, records with managed fields. Repeated assignments/temp values = ref counting/alloc overhead. **Assignment ≠ fixed-size record copy.** Understand compiler behavior for selected type and FPC version.
 
-- Arrays for contiguous storage and indexed access.
-- Dynamic arrays for resizable contiguous collections.
-- Linked structures when stable node references or frequent insertion patterns justify them.
-- Hash tables for efficient key lookup.
-- Sorted arrays or trees for ordered lookup.
-- Queues for producer-consumer workflows.
+### 5.3 Dynamic Arrays
 
-Do not choose a data structure based solely on asymptotic complexity. Memory locality and allocation overhead can dominate real-world performance.
+Avoid repeated resizing when final size known. Set capacity or allocate size in advance. For appends: `SetLength`, explicit capacity, geometric growth, buffer reuse. **Don't allocate new array for every element.**
 
-### 4.4. Batch operations
+### 5.4 String Optimization
 
-When possible, replace many small operations with fewer larger operations.
+Depends on: type, encoding, length, ref counting, copy-on-write, conversion needs, temporaries. For repeated concatenation: preallocation or string-building strategy when measurements justify. **Avoid unnecessary conversions between string/UTF8String/UnicodeString/RawByteString.** Preserve encoding/semantics.
 
-Examples:
+### 5.5 Object Reuse and Pooling
 
-- Batch file writes.
-- Batch database operations.
-- Batch rendering updates.
-- Batch notifications.
-- Batch queue processing.
-
-Batching can reduce API overhead, synchronization, and context switching.
-
-## 5. Memory and Allocation Optimization
-
-### 5.1. Allocation overhead
-
-Frequent heap allocation can reduce performance through:
-
-- Allocator overhead.
-- Fragmentation.
-- Synchronization inside memory managers.
-- Cache misses.
-- Increased memory pressure.
-
-Identify allocation-heavy code before introducing pools or custom allocators.
-
-### 5.2. Managed types
-
-Free Pascal manages several types automatically, including:
-
-- Long strings.
-- Dynamic arrays.
-- Reference-counted interfaces.
-- Variants.
-- Records containing managed fields.
-
-Repeated assignments and temporary values can introduce reference-counting or allocation overhead.
-
-Do not assume that assignment of a managed type is equivalent to copying a fixed-size record.
-
-Understand the compiler-generated behavior for the selected type and FPC version.
-
-### 5.3. Dynamic arrays
-
-Avoid repeated resizing when the expected final size is known.
-
-Prefer setting capacity or allocating an appropriate size in advance.
-
-For repeated append operations, consider:
-
-- `SetLength`.
-- Explicit capacity management.
-- Geometric growth.
-- Reusing buffers.
-
-Do not repeatedly allocate a new array for every appended element.
-
-### 5.4. String optimization
-
-String performance depends on:
-
-- String type.
-- Encoding.
-- Length.
-- Reference counting.
-- Copy-on-write behavior.
-- Conversion requirements.
-- Temporary allocations.
-
-For repeated concatenation, prefer preallocation or a suitable string-building strategy when measurements justify it.
-
-Avoid unnecessary conversions between `string`, `UTF8String`, `UnicodeString`, and `RawByteString`.
-
-Preserve the intended encoding and semantics.
-
-### 5.5. Object reuse and pooling
-
-Object pools and reusable buffers may help in allocation-intensive workloads.
-
-However, pooling introduces additional complexity:
-
-- Resetting object state.
-- Ownership.
-- Thread safety.
-- Resource cleanup.
-- Pool capacity.
-- Retained memory.
-- Failure handling.
-
-Use pooling only when allocation measurements demonstrate a meaningful bottleneck.
-
-A pool must never return an object that still contains state or resources from a previous use.
+Pools help allocation-intensive workloads but add complexity: reset state, ownership, thread safety, cleanup, capacity, retained memory, failure handling. **Use only when alloc measurements show bottleneck. Pool must never return object with stale state/resources.**
 
 ## 6. CPU and Compiler Optimization
 
-### 6.1. Build modes
+### 6.1 Build Modes
 
-Maintain separate build configurations for different purposes.
+Debug, MemoryCheck, Release, Benchmark. Release = verified optimization for target compiler/platform. **Don't benchmark debug config unless debugging overhead is target scenario.**
 
-Typical modes:
+### 6.2 Compiler Options
 
-- Debug.
-- MemoryCheck.
-- Release.
-- Benchmark.
+`-O1`, `-O2`, `-O3`, `-Oo...`. Behavior depends on FPC version, target arch, config. **Higher optimization ≠ faster executable. Benchmark with representative workloads.**
 
-Release builds should use verified optimization settings appropriate for the target compiler and platform.
+### 6.3 Runtime Checks
 
-Do not benchmark using a debug configuration unless debugging overhead is part of the target scenario.
+Range, overflow, stack, assertions affect perf. Keep diagnostic configs separate from production. **Don't remove checks just for benchmark numbers without understanding safety implications.**
 
-### 6.2. Compiler optimization options
+### 6.4 Inlining
 
-Free Pascal provides optimization options that influence generated code.
+Reduces call overhead for small, frequent routines. Excessive inlining: increases exe size, instruction-cache pressure, complicates debugging, may show no improvement. **Use selectively, verify where needed.**
 
-Examples include:
+### 6.5 Generated Code
 
-- `-O1`
-- `-O2`
-- `-O3`
-- `-Oo...` for specific optimization controls where supported.
-
-Exact behavior depends on FPC version, target architecture, and compiler configuration.
-
-Do not assume that a higher optimization level always produces a faster executable.
-
-Benchmark relevant options with representative workloads.
-
-### 6.3. Range and runtime checks
-
-Runtime checks can affect execution performance.
-
-Examples include:
-
-- Range checking.
-- Overflow checking.
-- Stack checking.
-- Assertions.
-
-Keep diagnostic configurations separate from production configurations.
-
-Do not remove checks simply to improve benchmark numbers without understanding the safety implications.
-
-### 6.4. Inlining
-
-Inlining can reduce call overhead for small, frequently executed routines.
-
-However, excessive inlining may:
-
-- Increase executable size.
-- Increase instruction-cache pressure.
-- Complicate debugging.
-- Produce no measurable improvement.
-
-Use it selectively and verify generated behavior where necessary.
-
-### 6.5. Generated code
-
-When performance depends on compiler code generation, inspect generated assembly or compiler output.
-
-Useful investigation questions:
-
-- Is the routine actually inlined?
-- Are unnecessary temporary values created?
-- Are managed-type operations generated?
-- Are bounds checks present?
-- Are conversions repeated?
-- Are expensive operations emitted inside loops?
-
-Do not infer machine-level behavior solely from Pascal source syntax.
+When perf depends on code gen: inspect assembly. Questions: actually inlined? unnecessary temporaries? managed-type ops generated? bounds checks? repeated conversions? expensive ops in loops? **Don't infer machine behavior from Pascal syntax alone.**
 
 ## 7. Data Access and Memory Locality
 
-### 7.1. Cache locality
+### 7.1 Cache Locality
 
-Modern CPUs are sensitive to memory access patterns.
+Modern CPUs sensitive to access patterns. Prefer predictable sequential access. **Contiguous arrays often outperform pointer-heavy structures: better cache, less pointer chasing, lower alloc overhead, better prefetching.**
 
-Prefer predictable, sequential access when appropriate.
+### 7.2 Data-Oriented Design
 
-Contiguous arrays often outperform pointer-heavy structures because of:
+For large datasets: AoS vs SoA.
 
-- Better cache utilization.
-- Reduced pointer chasing.
-- Lower allocation overhead.
-- Better prefetching.
-
-### 7.2. Data-oriented design
-
-For large datasets, consider whether the current object layout is appropriate.
-
-Compare:
-
-- Array of structures (AoS).
-- Structure of arrays (SoA).
-
-AoS:
-
+AoS (convenient when ops consume all fields of one object):
 ```pascal
-type
-  TPoint = record
-    X: Single;
-    Y: Single;
-    Z: Single;
-  end;
-
-var
-  Points: array of TPoint;
+type TPoint = record X, Y, Z: Single; end;
+var Points: array of TPoint;
 ```
 
-SoA:
-
+SoA (efficient when ops process one field across many):
 ```pascal
-var
-  XValues: array of Single;
-  YValues: array of Single;
-  ZValues: array of Single;
+var XValues, YValues, ZValues: array of Single;
 ```
 
-AoS is convenient when operations consume all fields of one object.
+**Choose based on actual access patterns.**
 
-SoA may be more efficient when operations process one field across many elements.
+### 7.3 Alignment and Layout
 
-Choose based on actual access patterns.
-
-### 7.3. Alignment and layout
-
-When optimizing memory-intensive code, consider:
-
-- Record alignment.
-- Padding.
-- Field ordering.
-- Cache-line utilization.
-- SIMD requirements.
-- ABI constraints.
-
-Do not change record packing or binary layout without checking serialization and external interface compatibility.
+For memory-intensive code: record alignment, padding, field ordering, cache-line utilization, SIMD, ABI constraints. **Don't change packing/layout without checking serialization/external compatibility.**
 
 ## 8. Multithreading Performance
 
-### 8.1. Parallelism is not automatically faster
+### 8.1 Parallelism ≠ Faster
 
-Threading introduces overhead:
+Threading overhead: creation, context switch, sync, data transfer, cache coherence, scheduling, contention. **Parallelize only when enough independent work justifies overhead.**
 
-- Thread creation.
-- Context switching.
-- Synchronization.
-- Data transfer.
-- Cache coherence.
-- Scheduling.
-- Contention.
+### 8.2 Granularity
 
-Parallelize only when the workload has enough independent work to justify the overhead.
+Small tasks: more scheduling/sync than useful work. Consider: larger batches, persistent worker pools, reduced task creation, local accumulation, aggregation before shared updates.
 
-### 8.2. Granularity
+### 8.3 Lock Contention
 
-Tasks that are too small may spend more time on scheduling and synchronization than on useful work.
+Measure time waiting for locks. Improvements: reduce critical section duration, separate unrelated protected state, batch updates, immutable snapshots, reduce shared mutable data, exclusive ownership for worker-local resources. **Don't split locks excessively without considering ordering/consistency.**
 
-Consider:
+### 8.4 False Sharing
 
-- Larger batches.
-- Persistent worker pools.
-- Reduced task creation.
-- Local accumulation.
-- Aggregation before shared updates.
+Independent vars on different CPUs in same cache line reduce scalability even without logical races. For high-freq counters/per-thread stats: separate frequently modified data. **Verify actual impact before arch-specific padding.**
 
-### 8.3. Lock contention
+### 8.5 Scaling Analysis
 
-Measure how much time threads spend waiting for locks.
-
-Possible improvements:
-
-- Reduce critical-section duration.
-- Separate unrelated protected state.
-- Batch updates.
-- Use immutable snapshots.
-- Reduce shared mutable data.
-- Assign exclusive ownership to worker-local resources.
-
-Do not split locks excessively without considering lock ordering and consistency requirements.
-
-### 8.4. False sharing
-
-False sharing occurs when independent variables accessed by different CPUs occupy the same cache line.
-
-It can reduce scalability even when there are no logical data races.
-
-For high-frequency counters or per-thread statistics, consider separating frequently modified data.
-
-Verify the actual impact before introducing architecture-specific padding.
-
-### 8.5. Scaling analysis
-
-Measure performance with different worker counts.
-
-For example:
-
-```text
-1 worker
-2 workers
-4 workers
-8 workers
-```
-
-Compare throughput and latency.
-
-If adding workers reduces performance, investigate:
-
-- Memory bandwidth.
-- Lock contention.
-- Task granularity.
-- CPU oversubscription.
-- External resource bottlenecks.
-
-Do not assume that the number of workers should always equal the number of CPU cores.
+Measure with different worker counts (1, 2, 4, 8). Compare throughput/latency. If adding workers reduces perf: investigate memory bandwidth, lock contention, task granularity, CPU oversubscription, ext resource bottlenecks. **Worker count ≠ CPU cores.**
 
 ## 9. Graphics and Rendering Performance
 
-### 9.1. Separate rendering stages
+### 9.1 Separate Stages
 
-Analyze graphics performance by stage:
+Analyze by: data prep, layout/transform, geometry gen, rasterization, text render, bitmap ops, upload/presentation, repaint scheduling. **Measure each stage independently.**
 
-1. Data preparation.
-2. Layout and transformation.
-3. Geometry generation.
-4. Rasterization.
-5. Text rendering.
-6. Bitmap operations.
-7. Upload or presentation.
-8. Repaint scheduling.
+### 9.2 Avoid Unnecessary Redraws
 
-Measure each stage independently where possible.
+Dirty-region updates, partial repaint, cached intermediates, reuse geometry, avoid repeated layout calcs, batch drawing. **Cache must include correct invalidation.**
 
-### 9.2. Avoid unnecessary redraws
+### 9.3 Bitmap Operations
 
-Reduce redundant rendering operations.
+Depends on: pixel format, stride, alignment, dimensions, copying, clipping, alpha blending, backend impl. **Avoid assuming logically equivalent ops have identical perf. Verify memory layout and stride.**
 
-Consider:
+### 9.4 Text Rendering
 
-- Dirty-region updates.
-- Partial repainting.
-- Cached intermediate results.
-- Reusing geometry.
-- Avoiding repeated layout calculations.
-- Batching drawing operations.
+Expensive stages: measurement, font selection, shaping, glyph layout, rasterization, clipping, bitmap transfer. **Avoid recalculating layout when text/font/params unchanged. Cache where library permits. Verify invalidation on property change.**
 
-Caching must include a correct invalidation strategy.
+### 9.5 Backend-Specific
 
-### 9.3. Bitmap operations
-
-Bitmap performance depends on:
-
-- Pixel format.
-- Memory stride.
-- Alignment.
-- Image dimensions.
-- Copying.
-- Clipping.
-- Alpha blending.
-- Backend implementation.
-
-Avoid assuming that logically equivalent bitmap operations have identical performance.
-
-When optimizing low-level pixel processing, verify the exact memory layout and stride.
-
-### 9.4. Text rendering
-
-Text rendering may involve several expensive stages:
-
-- Text measurement.
-- Font selection.
-- Shaping.
-- Glyph layout.
-- Rasterization.
-- Clipping.
-- Bitmap transfer.
-
-Avoid recalculating layout when the text, font, and layout parameters have not changed.
-
-Cache reusable layout information where the library permits it.
-
-Verify invalidation when any relevant property changes.
-
-### 9.5. Backend-specific optimization
-
-Cairo, Pango, BGRABitmap, and LCL may have different performance characteristics across operating systems and versions.
-
-Investigate the actual backend implementation.
-
-Do not replace a correct rendering path with a faster-looking alternative until visual correctness has been verified.
-
-For pixel-sensitive rendering, compare output images and inspect clipping, antialiasing, alpha, coordinate transforms, and pixel alignment.
+Cairo, Pango, BGRABitmap, LCL have different perf across OS/versions. **Investigate actual backend. Don't replace correct path with faster-looking alternative without visual correctness verification. For pixel-sensitive rendering: compare output images, inspect clipping, antialiasing, alpha, transforms, pixel alignment.**
 
 ## 10. I/O and External Operations
 
-### 10.1. Avoid blocking the critical path
+### 10.1 Avoid Blocking Critical Path
 
-Disk, network, database, and external process operations can dominate application latency.
+Disk, network, DB, ext process ops dominate latency. Consider: async execution, buffering, batching, caching, connection reuse, reduced serialization, timeouts. **Don't move to workers without defining cancellation/ownership.**
 
-Consider:
+### 10.2 Buffering
 
-- Asynchronous execution.
-- Buffering.
-- Batching.
-- Caching.
-- Connection reuse.
-- Reduced serialization.
-- Timeouts.
+Reduces expensive sys calls. Choose sizes based on measurements/workload. **Avoid excessive buffering increasing memory or delaying data.**
 
-Do not move operations to worker threads without defining cancellation and resource ownership.
+### 10.3 External Library Overhead
 
-### 10.2. Buffering
+Repeated cross-boundary calls = overhead. Batch when API supports. **Don't duplicate complex library functionality for small call overhead.**
 
-Buffering can reduce the number of expensive system calls.
+## 11. Profiling and Diagnostics
 
-Choose buffer sizes based on measurements and workload characteristics.
+### 11.1 Profiling
 
-Avoid excessive buffering that increases memory consumption or delays important data.
+Sampling, instrumentation, function-level timing, hardware counters, app telemetry. **Tool compatible with target platform/FPC format. Instrumentation changes timing.**
 
-### 10.3. External library overhead
+### 11.2 Function Timing
 
-Repeated calls across a library boundary may introduce overhead.
+Measure individual ops. Use monotonic high-res timer for short intervals. **Exclude unrelated init/output unless part of workload.**
 
-Consider batching when the API supports it.
+### 11.3 Memory Profiling
 
-However, do not duplicate complex library functionality merely to eliminate a small call overhead.
+Allocation frequency, peak memory, retained memory, fragmentation, growth over time. **Heap tracing = leak detection, not general perf profiler. Don't use instrumented memory-check builds for production perf comparison.**
 
-## 11. Profiling and Diagnostic Tools
+### 11.4 Benchmark Design
 
-### 11.1. Profiling
-
-Use profiling to identify where execution time is spent.
-
-Possible approaches include:
-
-- Sampling profilers.
-- Instrumentation profilers.
-- Function-level timing.
-- Hardware performance counters.
-- Application-specific telemetry.
-
-Select a tool compatible with the target platform and FPC executable format.
-
-Be aware that instrumentation can change timing and execution behavior.
-
-### 11.2. Function-level timing
-
-For focused investigations, measure individual operations.
-
-Use a monotonic high-resolution timer when measuring short intervals.
-
-Do not use wall-clock time as the primary measurement source for elapsed execution time.
-
-Ensure that the measured interval excludes unrelated initialization or output operations unless those are part of the workload.
-
-### 11.3. Memory profiling
-
-Measure:
-
-- Allocation frequency.
-- Peak memory usage.
-- Retained memory.
-- Fragmentation where observable.
-- Memory growth over time.
-
-Heap tracing is useful for detecting leaks, but it is not a general-purpose performance profiler.
-
-Do not use heavily instrumented memory-check builds to compare production performance.
-
-### 11.4. Benchmark design
-
-A benchmark should:
-
-- Have a clearly defined workload.
-- Use representative input data.
-- Avoid unnecessary output.
-- Include warm-up where relevant.
-- Repeat measurements.
-- Report relevant statistics.
-- Be reproducible.
-
-Avoid benchmarks that measure only an artificial loop while excluding the actual work performed by the application.
+Defined workload, representative data, no unnecessary output, warm-up where relevant, repeated measurements, relevant stats, reproducible. **Avoid measuring artificial loop excluding actual work.**
 
 ## 12. Optimization Workflow
 
-Use the following workflow for significant performance improvements.
+1. Define problem: what slow, conditions, performance target.
+2. Establish baseline: current behavior and metrics.
+3. Identify bottleneck: profiling or targeted measurements.
+4. Form hypothesis: why current expensive, why change helps.
+5. Design smallest change: no unrelated refactoring.
+6. Implement: readable, preserve contracts.
+7. Verify correctness: functional/regression tests.
+8. Measure again: same environment/workload.
+9. Analyze result: time, throughput, memory, other metrics.
+10. Document: change, measured effect, limitations, environment.
 
-### Step 1: Define the problem
+## 13. Review Checklist
 
-Describe what is slow, under which conditions, and what performance target is required.
+**Measurement:** bottleneck by measurements, reproducible baseline, benchmark represents actual workload, repeated runs, documented build config.
 
-### Step 2: Establish a baseline
+**Implementation:** algorithmic complexity considered, unnecessary work eliminated, alloc/copy evaluated, memory access appropriate, sync overhead understood, platform assumptions verified.
 
-Record the current behavior and metrics.
+**Correctness:** functional behavior preserved, memory ownership correct, thread safety preserved, edge cases covered, cross-platform verified.
 
-### Step 3: Identify the bottleneck
+**Results:** improvement measured, memory impact measured, no significant regressions, limitations/trade-offs documented.
 
-Use profiling or targeted measurements.
+## 14. Final Standard
 
-### Step 4: Form a hypothesis
+Optimization successful when: (1) bottleneck identified by evidence, (2) change addresses that bottleneck, (3) correctness preserved, (4) improvement measurable/reproducible, (5) memory/sync consequences understood, (6) remains maintainable, (7) platform/compiler differences considered, (8) doesn't introduce disproportionate complexity.
 
-Explain why the current implementation is expensive and why the proposed change should help.
-
-### Step 5: Design the smallest change
-
-Avoid unrelated refactoring.
-
-### Step 6: Implement
-
-Keep the implementation readable and preserve existing contracts.
-
-### Step 7: Verify correctness
-
-Run functional tests and relevant regression tests.
-
-### Step 8: Measure again
-
-Use the same environment and workload.
-
-### Step 9: Analyze the result
-
-Compare execution time, throughput, memory, and other relevant metrics.
-
-### Step 10: Document
-
-Record the change, measured effect, limitations, and environment.
-
-## 13. Performance Review Checklist
-
-### Measurement
-
-- [ ] The bottleneck is supported by measurements.
-- [ ] A reproducible baseline exists.
-- [ ] The benchmark represents the actual workload.
-- [ ] Results are based on repeated runs.
-- [ ] The build configuration is documented.
-
-### Implementation
-
-- [ ] Algorithmic complexity has been considered.
-- [ ] Unnecessary work has been eliminated.
-- [ ] Allocation and copying overhead has been evaluated.
-- [ ] Memory access patterns are appropriate.
-- [ ] Synchronization overhead is understood.
-- [ ] Platform-specific assumptions are verified.
-
-### Correctness
-
-- [ ] Functional behavior is preserved.
-- [ ] Memory ownership remains correct.
-- [ ] Thread safety is preserved.
-- [ ] Edge cases are covered.
-- [ ] Cross-platform behavior is verified.
-
-### Results
-
-- [ ] Performance improvement is measured.
-- [ ] Memory impact is measured where relevant.
-- [ ] No significant regressions were introduced.
-- [ ] Limitations and trade-offs are documented.
-
-## 14. Final Engineering Standard
-
-An optimization is considered successful when:
-
-1. The original bottleneck was identified using evidence.
-2. The proposed change addresses that bottleneck.
-3. Correctness is preserved.
-4. Performance improvement is measurable and reproducible.
-5. Memory and synchronization consequences are understood.
-6. The result remains maintainable.
-7. Platform and compiler differences have been considered.
-8. The change does not introduce disproportionate complexity.
-
-**The central rule: optimize measured bottlenecks, preserve correctness, and retain only changes whose benefits can be demonstrated.**
+**Central rule: optimize measured bottlenecks, preserve correctness, retain only changes with demonstrated benefits.**

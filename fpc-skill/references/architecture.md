@@ -1,810 +1,242 @@
 # Software Architecture and Design
 
-**Version:** 1.0  
-**Scope:** Free Pascal, Object Pascal, FPC applications, Lazarus projects, industrial software.
+**Version:** 1.0 | **Scope:** Free Pascal, Object Pascal, FPC/Lazarus applications, industrial software.
 
 ## 1. Purpose
 
-This document defines architectural principles and design practices for developing maintainable, reliable, and extensible software using Free Pascal.
+Architectural principles for maintainable, reliable, extensible Free Pascal software. Goal: select architecture matching requirements, complexity, lifecycle, constraints — not enforce a pattern.
 
-The goal is not to enforce a particular architectural pattern. The goal is to select an architecture that matches the actual requirements, complexity, lifecycle, and constraints of the system.
+Capabilities: analyze existing architecture, identify responsibilities/dependencies, design modules, refactor legacy, improve extensibility, maintain compatibility, evaluate trade-offs.
 
-The engineering agent must be able to:
+## 2. Core Principles
 
-- Analyze an existing architecture.
-- Identify responsibilities and dependencies.
-- Design new modules and components.
-- Refactor legacy code safely.
-- Improve extensibility without unnecessary abstraction.
-- Maintain compatibility with existing interfaces and behavior.
-- Evaluate architectural trade-offs.
+### 2.1 Understand existing architecture first
 
-## 2. Core Architectural Principles
+Before modifying: identify entry points, module/package boundaries, ownership/lifecycle conventions, init/final order, data flows, dependencies, existing abstractions, compatibility requirements. **Don't introduce new patterns before understanding existing design.**
 
-### 2.1. Understand the existing architecture first
+### 2.2 Separation of concerns
 
-Before modifying an existing project:
+Each module/class/component has clearly defined responsibility. **Avoid combining:** business logic + UI, persistence + domain calculations, networking + app state, config + component behavior.
 
-1. Identify application entry points.
-2. Locate module and package boundaries.
-3. Identify ownership and object lifecycle conventions.
-4. Understand initialization and finalization order.
-5. Trace important data flows.
-6. Identify dependencies between modules.
-7. Review existing abstractions and extension mechanisms.
-8. Determine compatibility requirements.
+### 2.3 Minimal safe changes
 
-Do not introduce a new architectural pattern before understanding the existing design.
+Smallest architectural change that solves the problem. **Don't:** rewrite working subsystems, add abstraction layers without use case, replace conventions for fashion, change public APIs unnecessarily, mix refactoring with functional changes.
 
-### 2.2. Separation of concerns
+### 2.4 Explicit dependencies
 
-Each module, class, and component should have a clearly defined responsibility.
+Visible in design: constructor parameters, explicit init methods, interfaces, ownership relationships, service references. **Avoid:** global mutable variables, hidden singletons, implicit init order, uncontrolled app-wide object access. Global services OK if lifecycle/access explicit.
 
-Avoid combining unrelated concerns such as:
+## 3. Unit Design
 
-- Business logic and UI rendering.
-- Data persistence and domain calculations.
-- Network communication and application state.
-- Configuration management and component behavior.
-- Resource allocation and high-level orchestration.
+### 3.1 Responsibilities
 
-A class may coordinate several operations, but it should not become the implementation owner of unrelated subsystems.
+Unit should have: clear purpose, limited public interface, minimal external deps, manageable implementation, no circular deps. **Don't** use large unit as general-purpose container.
 
-### 2.3. Minimal safe changes
+### 3.2 Interface vs Implementation
 
-When modifying an existing system, prefer the smallest architectural change that solves the actual problem.
+`interface` = public contract. `implementation` = everything else. Keep public interface small and stable. Don't expose implementation types/fields/helpers unless genuinely public.
 
-Do not:
+### 3.3 Dependency Direction
 
-- Rewrite working subsystems without a clear benefit.
-- Introduce additional abstraction layers without a concrete use case.
-- Replace established project conventions merely because another pattern is fashionable.
-- Change public interfaces unnecessarily.
-- Combine unrelated refactoring with functional changes.
+High-level logic shouldn't couple to low-level details.
 
-Architectural improvements should be incremental and verifiable.
-
-### 2.4. Explicit dependencies
-
-Dependencies should be visible in the design.
-
-Prefer:
-
-- Constructor parameters.
-- Explicit initialization methods.
-- Interfaces.
-- Clearly defined ownership relationships.
-- Explicit service references.
-
-Avoid excessive reliance on:
-
-- Global mutable variables.
-- Hidden singleton dependencies.
-- Implicit initialization order.
-- Uncontrolled access to application-wide objects.
-
-Global services may be justified in some systems, but their lifecycle and access rules must be explicit.
-
-## 3. Module and Unit Design
-
-### 3.1. Unit responsibilities
-
-A Pascal unit should represent a coherent part of the system.
-
-A unit should ideally have:
-
-- A clear purpose.
-- A limited public interface.
-- Minimal external dependencies.
-- A manageable implementation.
-- No unnecessary circular dependencies.
-
-Do not use a single large unit as a general-purpose container for unrelated types and functionality.
-
-### 3.2. Interface and implementation sections
-
-The `interface` section defines the public contract of a unit.
-
-The `implementation` section should contain everything that does not need to be visible externally.
-
-Prefer:
-
-```pascal
-unit DataProcessor;
-
-interface
-
-type
-  TDataProcessor = class
-  public
-    procedure Process;
-  end;
-
-implementation
-
-procedure InternalValidation;
-begin
-  // Private implementation.
-end;
-
-procedure TDataProcessor.Process;
-begin
-  InternalValidation;
-end;
-
-end.
+```
+Application → Domain/Business Logic → Abstractions ← Infrastructure
 ```
 
-Keep the public interface small and stable.
+Resolve circular deps by: moving shared abstractions, narrow interfaces, reconsidering boundaries, separating implementation from contracts. **Don't create generic `Common`/`Utils` unit to eliminate circular deps.**
 
-Avoid exposing implementation-specific types, fields, helper routines, and dependencies unless they are genuinely part of the public contract.
+## 4. Class Design
 
-### 3.3. Dependency direction
+### 4.1 Single Responsibility
 
-Dependencies should follow a deliberate direction.
+One coherent reason to change. A rendering component coordinates drawing, **doesn't own:** persistent storage, networking, auth, global config, unrelated business rules. Separate when independent lifecycles/dependencies/change reasons.
 
-High-level application logic should not become tightly coupled to low-level implementation details.
+### 4.2 Encapsulation
 
-For example:
+Expose behavior, not internal representation. Maintain invariants through public methods. Don't expose mutable internal collections unless callers explicitly allowed to modify.
 
-```text
-Application
-    |
-    v
-Domain / Business Logic
-    |
-    v
-Abstractions
-    ^
-    |
-Infrastructure Implementations
-```
+### 4.3 Invariants
 
-This is a conceptual model, not a requirement to create a separate unit for every layer.
+Class maintains its own consistency: resource unusable after destruction, no duplicate IDs, valid dimensions, task not both queued and completed, internal state consistent after failed ops. **Validate at class boundary, not on every caller.**
 
-Avoid circular unit dependencies. They often indicate unclear ownership of types or responsibilities.
+### 4.4 Composition vs Inheritance
 
-Resolve them by:
+**Prefer composition** for assembled behavior. **Use inheritance** for genuine substitutable relationship with stable common contract: component hierarchies, framework extension points, polymorphic behavior, shared lifecycle/behavior.
 
-- Moving shared abstractions into a suitable unit.
-- Introducing a narrow interface.
-- Reconsidering module boundaries.
-- Separating implementation details from public contracts.
+Avoid deep hierarchies. Descendant preserves base class behavioral expectations. **Don't override to silently invalidate inherited invariants.**
 
-Do not create a generic `Common` or `Utils` unit as a dumping ground for unrelated types merely to eliminate circular dependencies.
+## 5. Interfaces
 
-## 4. Class and Component Design
+### 5.1 When to Use
 
-### 4.1. Single responsibility
+Interfaces when: multiple interchangeable implementations, module depends on behavior not class, stable extension point, external implementations expected, testable dependencies, dependency boundary isolation. **Don't introduce interface for every class.**
 
-A class should have one coherent reason to change.
+### 5.2 Design
 
-For example, a rendering component may coordinate drawing, but it should not automatically own:
-
-- Persistent storage.
-- Network communication.
-- User authentication.
-- Application-wide configuration.
-- Unrelated business rules.
-
-Responsibilities should be separated when they have independent lifecycles, dependencies, or reasons to change.
-
-### 4.2. Encapsulation
-
-Expose behavior rather than internal representation.
-
-Prefer:
-
-```pascal
-type
-  TDeviceState = class
-  private
-    FValue: Double;
-  public
-    procedure SetValue(AValue: Double);
-    function GetValue: Double;
-  end;
-```
-
-over allowing arbitrary external code to modify internal fields.
-
-Encapsulation is particularly important when a class maintains invariants involving multiple fields.
-
-Do not expose mutable internal collections unless callers are explicitly allowed to modify them.
-
-### 4.3. Invariants
-
-A class should maintain its own consistency rules.
-
-Examples:
-
-- A resource cannot be used after destruction begins.
-- A collection cannot contain duplicate identifiers.
-- A rendering object must have valid dimensions.
-- A task cannot simultaneously be queued and completed.
-- A component's internal state must remain consistent after failed operations.
-
-Validate state transitions at the class boundary.
-
-Do not rely on every caller to remember undocumented restrictions.
-
-### 4.4. Composition and inheritance
-
-Prefer composition when behavior can be assembled from independent objects.
-
-Use inheritance when there is a genuine substitutable relationship and a stable common contract.
-
-Inheritance is appropriate for:
-
-- Component hierarchies.
-- Framework extension points.
-- Well-defined polymorphic behavior.
-- Shared lifecycle and behavioral contracts.
-
-Avoid deep inheritance hierarchies that make behavior difficult to trace.
-
-A descendant should preserve the behavioral expectations of its base class.
-
-Do not override methods in ways that silently invalidate inherited invariants.
-
-## 5. Interfaces and Abstractions
-
-### 5.1. When to introduce an interface
-
-Interfaces are useful when:
-
-- Multiple implementations must be interchangeable.
-- A module must depend on behavior rather than a concrete class.
-- A component needs a stable extension point.
-- External implementations are expected.
-- Testing requires substitutable dependencies.
-- A dependency boundary must be isolated.
-
-Do not introduce an interface for every class by default.
-
-An abstraction should solve an actual dependency or extensibility problem.
-
-### 5.2. Interface design
-
-Prefer small interfaces with coherent responsibilities.
-
-Avoid large interfaces that combine unrelated operations.
-
-Example:
+Small interfaces, coherent responsibilities.
 
 ```pascal
 type
   IDataReader = interface
     function ReadValue(const AName: string): Double;
   end;
-
   IDataWriter = interface
     procedure WriteValue(const AName: string; AValue: Double);
   end;
 ```
 
-A class may implement several interfaces if it genuinely supports those contracts.
+### 5.3 FPC Interface Models
 
-### 5.3. FPC interface models
+Different models: COM-style, CORBA-style. Affects: ref counting, querying, lifetime, Delphi compatibility. Verify: active mode, interface model settings, QueryInterface, _AddRef/_Release, ref counting enabled/disabled, ownership expectations. **Don't mix ownership models.**
 
-Free Pascal supports different interface models, including COM-style and CORBA-style interfaces.
+### 5.4 Lifetime
 
-The selected model affects:
+Reference counting simplifies shared ownership but doesn't eliminate all lifetime problems: circular refs, long-lived service refs, cross-thread refs, external resource destruction, thread safety. **Ref count ≠ thread safety.**
 
-- Reference counting.
-- Interface querying.
-- Object lifetime.
-- Compatibility with existing code.
-- Interaction with Delphi-compatible interfaces.
+## 6. Object Ownership
 
-Before introducing interfaces into an existing project, verify:
+### 6.1 Explicit Ownership
 
-- The active compiler mode.
-- Interface model settings.
-- `QueryInterface` behavior.
-- `_AddRef` and `_Release` semantics where applicable.
-- Whether reference counting is enabled or intentionally disabled.
-- Ownership expectations.
+For every dynamic object: who creates, owns, references, modifies, destroys, transfers? **Prefer one clear owner.** Non-owning refs need documented lifetime dependency.
 
-Do not assume that all FPC interfaces automatically use the same lifetime model.
+### 6.2 Component Ownership
 
-Avoid mixing ownership models without a clear design.
+`Owner` = lifetime control. `Parent` = visual/logical containment. **Don't assume Parent implies ownership.** Avoid double-free from manual free of Owner-managed objects.
 
-### 5.4. Interface lifetime and ownership
+### 6.3 Resource Ownership
 
-Reference-counted interfaces can simplify shared ownership, but they do not eliminate all lifetime problems.
+External resources need explicit cleanup: file handles, streams, graphics contexts, bitmaps, DB connections, sync objects, OS handles, sockets. Consistent constructors/destructors. Exception-safe init/cleanup. Destructors release in dependency order.
 
-Consider:
+### 6.4 Ownership Transfer
 
-- Circular references.
-- References held by long-lived services.
-- Interface references crossing thread boundaries.
-- Destruction of objects with external resources.
-- Whether the implementation is thread-safe.
-
-A reference count protects object lifetime only according to the guarantees of its implementation. It does not automatically make the object's methods thread-safe.
-
-## 6. Object Ownership and Lifecycle
-
-### 6.1. Ownership must be explicit
-
-For every dynamically allocated object, determine:
-
-- Who creates it?
-- Who owns it?
-- Who may reference it?
-- Who may modify it?
-- Who destroys it?
-- Can ownership be transferred?
-
-Prefer one clear owner whenever possible.
-
-Non-owning references should have a documented lifetime dependency.
-
-### 6.2. Component ownership
-
-Lazarus/FPC components commonly use the `TComponent.Owner` mechanism.
-
-Understand the difference between:
-
-- `Owner` — controls component lifetime.
-- `Parent` — controls visual or logical containment, depending on the component model.
-
-Do not assume that `Parent` implies ownership.
-
-Avoid double-free errors caused by manually freeing objects that are already owned by another component.
-
-When designing component hierarchies, document both ownership and parent-child relationships.
-
-### 6.3. Resource ownership
-
-External resources require explicit cleanup:
-
-- File handles.
-- Streams.
-- Graphics contexts.
-- Bitmap buffers.
-- Database connections.
-- Synchronization objects.
-- OS handles.
-- Network sockets.
-
-Use constructors and destructors consistently.
-
-Prefer exception-safe initialization and cleanup.
-
-A destructor should release resources in an order that respects dependencies between them.
-
-### 6.4. Avoid ambiguous ownership transfer
-
-When ownership is transferred, the transfer should be explicit.
-
-For example:
-
-```pascal
-procedure TContainer.SetItem(AItem: TItem);
-begin
-  FreeAndNil(FItem);
-  FItem := AItem;
-end;
-```
-
-This example implies that `TContainer` assumes ownership of `AItem`. The contract must be documented, and callers must not continue treating the object as independently owned.
-
-Do not use ambiguous setter methods where it is unclear whether an object is copied, referenced, or adopted.
+Explicit: `FreeAndNil(FItem); FItem := AItem;` implies container assumes ownership. Contract must be documented. **Don't use ambiguous setters.**
 
 ## 7. Event-Driven Architecture
 
-### 7.1. Events and callbacks
+### 7.1 Events/Callbacks
 
-Events and callbacks help decouple components.
+Decouple components. Define: who registers/unregisters, multiple subscribers?, invoking thread, reentrancy, sender lifetime during notification.
 
-Use them when one component needs to notify another without depending directly on its implementation.
+### 7.2 Event Lifetime
 
-Examples:
+Dangerous when callback references shorter-lived object. **Unregister before destroying receiver.** `nil` assignment insufficient if callback executing on another thread.
 
-- State changes.
-- Data availability.
-- Task completion.
-- Rendering notifications.
-- Device status changes.
+### 7.3 Execution Context
 
-Define clearly:
+Document: caller's thread, worker thread, main GUI thread, queued async. **Thread context = behavioral contract.**
 
-- Who registers the callback.
-- Who unregisters it.
-- Whether multiple subscribers are supported.
-- Which thread invokes the callback.
-- Whether callbacks can be reentrant.
-- Whether the sender may be destroyed during notification.
+## 8. Error Handling and State
 
-### 7.2. Event lifetime
+### 8.1 Failure Boundaries
 
-A callback can become dangerous when it references an object whose lifetime is shorter than the event source.
+Low-level: detect/report technical failures. Domain: decide business impact. App-level: present to users. Logging: record diagnostics. **Don't swallow exceptions at arbitrary boundaries.**
 
-Before destroying an event receiver, ensure that it is no longer registered or that the event source has a safe lifetime mechanism.
+### 8.2 Exceptions vs Results
 
-Do not assume that assigning an event property to `nil` is sufficient if a callback may already be executing on another thread.
+Exceptions for exceptional failures. Results for expected failure in normal flow (e.g., lookup returns False). **Don't use exceptions as conditional logic** in high-frequency code without compelling reason.
 
-### 7.3. Avoid hidden execution context
+### 8.3 State Transitions
 
-A component should document whether callbacks execute:
+Model explicitly: Created → Initializing → Ready → Stopping → Stopped. Define allowed/invalid transitions. **Don't use multiple Boolean flags for one mutually exclusive state.** Use enums or state abstraction.
 
-- In the caller's thread.
-- In a worker thread.
-- In the main GUI thread.
-- Through a queued asynchronous mechanism.
+## 9. Extensibility
 
-Thread context is part of the behavioral contract.
+### 9.1 Extension Points
 
-## 8. Error Handling and State Management
+Deliberate: interfaces, abstract base classes, component registration, factories, provider registries, event subscriptions, plugin descriptors. Each with documented contract.
 
-### 8.1. Define failure boundaries
+### 9.2 Factories
 
-Determine which layer is responsible for handling each error.
+When creation depends on config, runtime type, or interchangeable implementations. **Don't introduce when direct construction simpler.**
 
-For example:
+### 9.3 Registries
 
-- Low-level units detect and report technical failures.
-- Domain logic decides how failures affect business operations.
-- Application-level code decides how to present errors to users.
-- Logging infrastructure records diagnostic details.
+Map identifiers to implementations. Define: uniqueness, lifecycle, duplicate behavior, unregistration, thread safety, ownership, unavailable behavior. **Don't let registry become uncontrolled global object repository.**
 
-Do not silently swallow exceptions at arbitrary architectural boundaries.
+### 9.4 Versioned Contracts
 
-### 8.2. Exceptions versus result values
+Prefer additive changes. Changing method meaning more dangerous than signature (existing impl compiles but behaves wrong). External plugins: explicit compatibility policy.
 
-Use exceptions for exceptional failures that interrupt normal operation.
+## 10. Lazarus/LCL Architecture
 
-Use result values when failure is an expected part of ordinary control flow.
+### 10.1 Separate Visual/Nonvisual
 
-For example, a lookup operation may return `False` when an item does not exist.
+Form shouldn't own all logic. Keep domain/infrastructure outside forms. Forms: present state, accept input, coordinate UI, display errors, manage visual component lifetimes. **Don't put business logic in event handlers.**
 
-Do not use exceptions as a substitute for ordinary conditional logic in high-frequency code without a compelling reason.
+### 10.2 Component Design
 
-### 8.3. State transitions
+Custom components define: published properties, runtime behavior, design-time behavior, ownership, resource lifecycle, notifications, serialization. Separate design-time registration from runtime when package architecture allows. **Don't depend on IDE-specific units in runtime units.**
 
-For components with complex behavior, model state transitions explicitly.
+### 10.3 Streaming/Serialization
 
-Example:
+Published property types, defaults, property editors, `DefineProperties`, `ReadComponent`/`WriteComponent`, saved form compatibility. **Changing published property affects existing resources.** Treat serialized data as compatibility contract.
 
-```text
-Created
-   |
-   v
-Initializing
-   |
-   v
-Ready
-   |
-   v
-Stopping
-   |
-   v
-Stopped
-```
+### 10.4 UI Thread
 
-Define allowed transitions and behavior for invalid transitions.
+LCL controls = main thread. Keep UI state/operations on main thread. Use explicit mechanisms for background-to-UI data transfer. **Don't make business logic dependent on visual controls.**
 
-Avoid maintaining several independent Boolean flags when they represent one mutually exclusive state.
+## 11. Configuration and Dependencies
 
-Use enumerations or a dedicated state-management abstraction where appropriate.
+### 11.1 Configuration
 
-## 9. Extensibility and Plugin Architecture
+Separate data from behavior. Define: source, validation, defaults, versioning, application timing, invalid/missing value policy. **Don't read config from arbitrary low-level methods.** Load/validate at clear boundary.
 
-### 9.1. Stable extension points
+### 11.2 Dependency Injection
 
-An extensible system should expose deliberate extension points rather than arbitrary access to internal implementation.
+Constructor/property injection, explicit init, composition root. **Don't build full DI framework when explicit constructors/factories suffice.**
 
-Examples:
+### 11.3 Global State
 
-- Interfaces.
-- Abstract base classes.
-- Component registration.
-- Factory methods.
-- Provider registries.
-- Event subscriptions.
-- Plugin descriptors.
+Makes dependencies implicit, complicates testing/init/concurrency. Use only for genuine process-wide state with well-understood lifecycle. When unavoidable: encapsulate, define init/shutdown, thread-safety, don't expose mutable data, make dependencies discoverable.
 
-Each extension point should have a documented contract.
+## 12. Refactoring Legacy
 
-### 9.2. Factories
+### 12.1 Incremental
 
-Factories are useful when object creation depends on configuration, runtime type selection, or interchangeable implementations.
+Identify: externally observable behavior, dependent modules, serialized data/config, ownership conventions, regression tests, limited target. **Prefer incremental behavior-preserving changes.**
 
-Example:
+### 12.2 Characterization Tests
 
-```pascal
-type
-  IDataProvider = interface
-    procedure Connect;
-  end;
+Describe existing behavior before changing. May preserve non-ideal behavior but distinguish intentional changes from regressions.
 
-  IDataProviderFactory = interface
-    function CreateProvider: IDataProvider;
-  end;
-```
+### 12.3 Refactoring Order
 
-Do not introduce factories when direct construction is simpler and no variation in creation behavior is expected.
+1. Improve naming/clarity
+2. Extract cohesive internal methods
+3. Reduce public interfaces
+4. Clarify ownership
+5. Separate responsibilities
+6. Remove circular deps
+7. Introduce abstractions with measurable value
+8. Optimize after correctness
 
-### 9.3. Registries
+**Don't combine large redesign with unrelated functional changes.**
 
-A registry can map identifiers to implementations.
+### 12.4 Preserve Compatibility
 
-Define:
-
-- Identifier uniqueness.
-- Registration lifecycle.
-- Duplicate-registration behavior.
-- Unregistration rules.
-- Thread safety.
-- Ownership of registered instances.
-- Behavior when an implementation is unavailable.
-
-Do not allow a registry to become an uncontrolled global object repository.
-
-### 9.4. Versioned contracts
-
-For public extension interfaces, consider compatibility across versions.
-
-Prefer additive changes where possible.
-
-Changing the meaning of an existing method can be more dangerous than changing its signature because existing implementations may still compile while behaving incorrectly.
-
-For external plugins, define an explicit compatibility policy.
-
-## 10. Lazarus and LCL Architecture
-
-### 10.1. Separate visual and nonvisual logic
-
-A form should not become the owner of all application logic.
-
-Keep domain operations and infrastructure services outside visual forms where practical.
-
-Forms should primarily:
-
-- Present state.
-- Accept user input.
-- Coordinate UI-specific interactions.
-- Display errors and results.
-- Manage visual component lifetimes.
-
-Avoid placing substantial business logic inside event handlers.
-
-### 10.2. Component design
-
-Custom components should define:
-
-- Published properties.
-- Runtime behavior.
-- Design-time behavior.
-- Ownership expectations.
-- Resource lifecycle.
-- Notification behavior.
-- Serialization requirements where applicable.
-
-Keep design-time registration code separate from runtime implementation when the package architecture allows it.
-
-Do not introduce dependencies on IDE-specific units into runtime units unless absolutely necessary.
-
-### 10.3. Streaming and serialization
-
-Lazarus component streaming introduces additional architectural requirements.
-
-When designing persistent component properties, consider:
-
-- Published property types.
-- Default values.
-- Property editor behavior.
-- `DefineProperties`.
-- `ReadComponent` and `WriteComponent` workflows.
-- Compatibility with previously saved forms and resources.
-
-Changing a published property can affect existing project resources even when runtime code still compiles.
-
-Treat serialized component data as a compatibility contract.
-
-### 10.4. UI thread ownership
-
-LCL controls generally belong to the main thread.
-
-Keep UI-specific state and operations on the main thread.
-
-Use explicit mechanisms for transferring data from background workers.
-
-Do not make business logic dependent on visual controls merely to simplify communication.
-
-## 11. Configuration and Dependency Management
-
-### 11.1. Configuration boundaries
-
-Separate configuration data from runtime behavior.
-
-Configuration should have:
-
-- A defined source.
-- Validation rules.
-- Defaults.
-- Versioning where necessary.
-- Explicit application timing.
-- A policy for invalid or missing values.
-
-Avoid reading configuration files from arbitrary low-level methods.
-
-Prefer loading and validating configuration at a clear architectural boundary.
-
-### 11.2. Dependency injection
-
-Dependency injection can be useful for complex applications with interchangeable infrastructure or multiple execution environments.
-
-Possible approaches:
-
-- Constructor injection.
-- Property injection.
-- Explicit initialization.
-- Application-level composition root.
-
-Avoid building a general-purpose dependency injection framework when a small set of explicit constructors or factories is sufficient.
-
-The application composition root should make major dependencies visible.
-
-### 11.3. Avoid unnecessary global state
-
-Global state makes dependencies implicit and complicates testing, initialization, and concurrent execution.
-
-Use it only when the state is genuinely process-wide and its lifecycle is well understood.
-
-When global state is unavoidable:
-
-- Encapsulate it.
-- Define initialization and shutdown.
-- Define thread-safety requirements.
-- Avoid exposing mutable internal data.
-- Make dependencies discoverable.
-
-## 12. Refactoring Legacy Architecture
-
-### 12.1. Refactor incrementally
-
-Legacy systems often contain historical dependencies and implicit contracts.
-
-Before refactoring:
-
-1. Identify externally observable behavior.
-2. Identify dependent modules.
-3. Locate serialized data and configuration formats.
-4. Determine ownership conventions.
-5. Establish regression tests.
-6. Define a limited target.
-
-Prefer incremental changes that preserve behavior.
-
-### 12.2. Characterization tests
-
-When behavior is poorly documented, create tests that describe the existing behavior before changing it.
-
-These tests may preserve behavior that is not ideal, but they help distinguish intentional changes from accidental regressions.
-
-### 12.3. Refactoring order
-
-A practical sequence:
-
-1. Improve naming and local clarity.
-2. Extract cohesive internal methods.
-3. Reduce public interfaces.
-4. Clarify object ownership.
-5. Separate independent responsibilities.
-6. Remove circular dependencies.
-7. Introduce abstractions where they provide measurable value.
-8. Optimize only after correctness is established.
-
-Do not combine a large architectural redesign with unrelated functional changes.
-
-### 12.4. Preserve compatibility
-
-Review compatibility at several levels:
-
-- Source compatibility.
-- Binary compatibility where relevant.
-- Serialized resource compatibility.
-- Configuration compatibility.
-- Plugin compatibility.
-- Runtime behavioral compatibility.
-
-A change that compiles successfully may still break existing project files or external integrations.
+Source, binary, serialized resources, configuration, plugins, runtime behavior. **Compiles ≠ works.**
 
 ## 13. Architecture Decision Records
 
-For significant architectural decisions, record:
+Record for significant decisions: context, problem, alternatives, solution, reasons, consequences/limitations. Lightweight record > undocumented assumptions.
 
-- Context.
-- Problem.
-- Considered alternatives.
-- Selected solution.
-- Reasons for selection.
-- Consequences and limitations.
+**Don't document every trivial choice.** Record decisions affecting module boundaries, lifecycle, compatibility, future development.
 
-A lightweight decision record is preferable to relying on undocumented assumptions.
+## 14. Review Checklist
 
-Example:
+**Structure:** clear responsibility per module, intentional dependency direction, no circular deps, limited/stable public interfaces, shared abstraction ownership.
 
-```text
-Decision: Use a dedicated render worker pool.
+**Object design:** classes maintain invariants, composition/inheritance appropriate, ownership/lifetime explicit, exception-safe cleanup, interface lifetime understood.
 
-Context:
-Rendering requests may originate from multiple components.
+**Extensibility:** deliberate extension points, documented contracts, justified factories/registries, compatibility considered.
 
-Alternatives:
-- Render synchronously in the caller.
-- Create a thread per request.
-- Use a shared worker pool.
+**Lazarus/LCL:** runtime/design-time separated, forms don't own business logic, streaming compatibility considered, main-thread requirements respected.
 
-Selected:
-Shared worker pool.
+**Maintainability:** incremental changes, understood existing behavior, significant decisions documented, tests cover contracts/state transitions.
 
-Reasons:
-- Controlled thread count.
-- Centralized scheduling.
-- Explicit shutdown protocol.
+## 15. Final Standard
 
-Consequences:
-- Requires task ownership rules.
-- Requires cancellation and queue management.
-- Requires safe delivery of completed results.
-```
+Architecture suitable when: (1) responsibilities/dependencies understandable, (2) ownership/lifecycle predictable, (3) public contracts stable/explicit, (4) components evolve without coupling, (5) failure/shutdown defined, (6) platform/framework deps isolated, (7) supports actual scale/complexity, (8) abstractions provide real value not extra layers.
 
-Do not create formal documentation for every trivial implementation choice. Record decisions that affect module boundaries, lifecycle, compatibility, or future development.
-
-## 14. Architecture Review Checklist
-
-### Structure
-
-- [ ] Every module has a clear responsibility.
-- [ ] Dependencies have an intentional direction.
-- [ ] Circular dependencies are avoided.
-- [ ] Public interfaces are limited and stable.
-- [ ] Shared abstractions have clear ownership.
-
-### Object design
-
-- [ ] Classes maintain their own invariants.
-- [ ] Composition and inheritance are used appropriately.
-- [ ] Ownership and lifetime are explicit.
-- [ ] Resource cleanup is exception-safe.
-- [ ] Interface lifetime semantics are understood.
-
-### Extensibility
-
-- [ ] Extension points are deliberate.
-- [ ] Contracts are documented.
-- [ ] Factories and registries are justified by actual requirements.
-- [ ] Compatibility implications are considered.
-
-### Lazarus and LCL
-
-- [ ] Runtime and design-time dependencies are separated.
-- [ ] Forms do not own unrelated business logic.
-- [ ] Component streaming compatibility is considered.
-- [ ] UI operations respect main-thread requirements.
-
-### Maintainability
-
-- [ ] Changes are incremental where possible.
-- [ ] Existing behavior is understood.
-- [ ] Significant architectural decisions are documented.
-- [ ] Tests cover important contracts and state transitions.
-
-## 15. Final Engineering Standard
-
-An architecture is considered suitable when:
-
-1. Responsibilities and dependencies are understandable.
-2. Object ownership and lifecycle are predictable.
-3. Public contracts are stable and explicit.
-4. Components can evolve without unnecessary coupling.
-5. Failure and shutdown behavior are defined.
-6. Platform and framework dependencies are isolated where practical.
-7. The architecture supports the actual scale and complexity of the project.
-8. Its abstractions provide real value rather than merely increasing the number of layers.
-
-**The central rule: architecture should reduce the cost and risk of future changes, not become an additional source of complexity.**
+**Central rule: architecture should reduce cost/risk of future changes, not become additional complexity.**

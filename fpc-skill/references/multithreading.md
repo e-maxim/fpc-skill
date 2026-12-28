@@ -1,100 +1,46 @@
 # Multithreading and Synchronization
 
-**Version:** 1.0  
-**Scope:** Free Pascal, RTL/FCL, `Classes`, `SyncObjs`
+**Version:** 1.0 | **Scope:** Free Pascal, RTL/FCL, `Classes`, `SyncObjs`
 
 ## 1. Purpose
 
-This document defines engineering practices for multithreaded applications written in Free Pascal.
+Goals: correct thread lifecycle, safe shared data access, predictable sync/cancellation, deadlock/race prevention, safe shutdown, efficient execution without unnecessary sync overhead.
 
-The primary goals are:
-
-- Correct thread lifecycle management.
-- Safe access to shared objects and data.
-- Predictable synchronization and cancellation.
-- Deadlock and race-condition prevention.
-- Safe shutdown and resource destruction.
-- Efficient execution without unnecessary synchronization overhead.
-
-Multithreading must be designed around explicit ownership, synchronization, and lifetime guarantees. Using a critical section around individual operations is not sufficient if the lifetime of the protected object is not controlled.
+**Using critical section around individual ops ≠ thread safety** if object lifetime not controlled.
 
 ## 2. Core Principles
 
-### 2.1. Shared state must have an explicit synchronization policy
+### 2.1 Explicit synchronization policy
 
-Every mutable resource accessed by multiple threads must have a documented synchronization strategy.
+Every mutable shared resource needs documented sync strategy:
 
-Possible strategies:
+1. Thread confinement — one thread only.
+2. Immutable data — init once, never modify.
+3. Exclusive ownership transfer.
+4. Lock-based synchronization.
+5. Atomic operations for suitable scalars.
 
-1. Thread confinement — only one thread accesses the resource.
-2. Immutable data — the resource is initialized once and never modified.
-3. Exclusive ownership transfer — ownership moves between threads.
-4. Lock-based synchronization — access is protected by a synchronization primitive.
-5. Atomic operations — used for suitable independent scalar state transitions.
+**Don't rely on execution order, scheduling, or incidental behavior.**
 
-Do not rely on assumptions about execution order, thread scheduling, or incidental implementation behavior.
+### 2.2 Sync ≠ lifetime
 
-### 2.2. Synchronization and lifetime are separate concerns
+Critical section protects data only while thread owns lock. Doesn't guarantee: object still exists, another thread won't destroy it, waiting thread will proceed, object alive after lock released. **Lifetime controlled independently of lock.**
 
-A critical section protects data only while a thread successfully owns the lock.
+### 2.3 Explicit ownership
 
-It does not guarantee that:
-
-- The object containing the critical section still exists.
-- Another thread will not destroy the object.
-- A thread waiting to enter the critical section will eventually proceed.
-- The protected object will remain alive after the lock is released.
-
-Object lifetime must be controlled independently of the lock protecting its internal state.
-
-### 2.3. Prefer explicit ownership
-
-Every dynamically allocated object should have a clearly defined owner.
-
-For shared objects, document:
-
-- Who creates the object.
-- Which threads may access it.
-- Whether access is read-only or mutable.
-- Who is responsible for destruction.
-- How the application guarantees that no thread is still using the object when it is destroyed.
-
-Avoid ambiguous ownership where several threads can independently decide to free the same object.
+Every dynamic object needs defined owner. For shared: who creates, which threads access, read-only or mutable, who destroys, how guaranteed no thread still using on destroy. **Avoid ambiguous ownership.**
 
 ## 3. TThread Lifecycle
 
-### 3.1. Thread creation
+### 3.1 Creation
 
-Free Pascal provides `TThread` in the `Classes` unit.
+`Create` → `Start` → `Execute` → `Terminate` → `WaitFor` → `Free`.
 
-Important lifecycle operations include:
+**Verify constructor creates suspended thread.** Explicit lifecycle: construct → init required fields → configure properties → start → terminate when needed → wait → destroy. **Don't start before init complete.**
 
-- `Create` — constructs the thread object.
-- `Start` — starts execution for a suspended thread.
-- `Execute` — thread entry point.
-- `Terminate` — requests cooperative termination.
-- `WaitFor` — waits for thread completion.
-- `Free` — destroys the thread object.
+### 3.2 Cooperative Termination
 
-The exact constructor behavior depends on the constructor overload and FPC version. Explicitly verify whether the selected constructor creates a suspended thread.
-
-Prefer an explicit lifecycle:
-
-1. Construct the thread.
-2. Initialize all fields required by `Execute`.
-3. Configure thread properties.
-4. Start the thread.
-5. Request termination when necessary.
-6. Wait for completion.
-7. Destroy the thread object.
-
-Do not start a thread before its initialization is complete.
-
-### 3.2. Cooperative termination
-
-`TThread.Terminate` does not forcibly stop a thread. It sets a termination request that the thread must periodically inspect.
-
-Typical pattern:
+`Terminate` sets request — thread must inspect.
 
 ```pascal
 procedure TWorker.Execute;
@@ -102,39 +48,16 @@ begin
   while not Terminated do
   begin
     ProcessNextItem;
-
-    if Terminated then
-      Break;
+    if Terminated then Break;
   end;
 end;
 ```
 
-Long-running operations must provide cancellation points.
+Long ops need cancellation points. **Don't use forced termination as normal shutdown.**
 
-For example, a worker processing a large collection should periodically check its termination state rather than waiting until the entire collection has been processed.
+### 3.3 Blocking Operations
 
-Do not use forced thread termination as a normal shutdown mechanism. It can interrupt execution while locks are held or resources are partially modified.
-
-### 3.3. Blocking operations
-
-A thread blocked indefinitely in an operation cannot react promptly to `Terminated`.
-
-Examples:
-
-- Waiting on an event.
-- Waiting on a queue.
-- Blocking network or file operations.
-- Waiting for another thread.
-- Waiting on a synchronization primitive.
-
-Use one of the following strategies:
-
-- A dedicated cancellation event.
-- A finite timeout followed by a termination check.
-- A cancellation-aware queue or operation.
-- A mechanism that explicitly wakes the blocked thread.
-
-Example:
+Indefinite block = can't react to `Terminated`. Strategies: cancellation event, finite timeout + termination check, cancellation-aware queue, explicit wake mechanism.
 
 ```pascal
 while not Terminated do
@@ -144,15 +67,11 @@ begin
 end;
 ```
 
-The timeout is an example, not a universal recommendation. Select it based on responsiveness and wake-up overhead.
+Timeout is example — select based on responsiveness and wake-up overhead.
 
 ## 4. Synchronization Primitives
 
-### 4.1. TCriticalSection
-
-`TCriticalSection` provides mutual exclusion for threads accessing shared data.
-
-Typical usage:
+### 4.1 TCriticalSection
 
 ```pascal
 FLock.Enter;
@@ -163,129 +82,52 @@ finally
 end;
 ```
 
-Rules:
+Rules: pair Enter/Leave with try..finally, keep short, no slow I/O under lock, no external code/callbacks under lock, no waiting for other threads under lock, document lock ordering.
 
-- Always pair `Enter` with `Leave`.
-- Use `try..finally`.
-- Keep critical sections short.
-- Do not perform slow I/O while holding a lock.
-- Avoid calling external code or callbacks while holding a lock.
-- Avoid waiting for another thread while holding a lock.
-- Document lock ordering when multiple locks are involved.
+Protect coherent state transition, not every field assignment.
 
-A critical section should protect a coherent state transition, not necessarily every individual field assignment.
+### 4.2 TCriticalSection Lifecycle
 
-For example, if several fields represent one logical state, update them under the same lock.
+**Don't destroy CS while any thread:** owns it, waits to enter, may attempt to enter.
 
-### 4.2. TCriticalSection lifecycle
+Shutdown sequence: mark shutting down → prevent new work → wake blocked → request termination → wait for workers → ensure no external access → destroy sync primitives → destroy owning object.
 
-A critical section must not be destroyed while any thread:
+**CS lifetime ≥ every possible user's lifetime.**
 
-- Owns it.
-- Is waiting to enter it.
-- May attempt to enter it in the future.
+### 4.3 TEvent
 
-Calling `Free` on the critical section does not provide synchronization with threads that use it.
+Signal state changes: wake worker, signal cancellation, signal init complete, signal shutdown start.
 
-A correct shutdown protocol must first prevent new accesses and then wait until all existing users have finished.
+Manual-reset: stays signaled until reset. Auto-reset: resets after wait, releases one waiter. **Event ≠ queue** — doesn't count pending ops. Maintain explicit queue/counter with sync.
 
-Recommended sequence:
-
-1. Mark the owning object as shutting down.
-2. Prevent new work from being submitted.
-3. Wake blocked workers if necessary.
-4. Request worker termination.
-5. Wait for all workers to finish.
-6. Ensure no external caller can still access the object.
-7. Destroy synchronization primitives.
-8. Destroy the owning object.
-
-The lifetime of the critical section must be at least as long as the lifetime of every possible user.
-
-### 4.3. TEvent
-
-`TEvent` is useful for signaling state changes between threads.
-
-Typical use cases:
-
-- Wake a worker when new work arrives.
-- Signal cancellation.
-- Notify that initialization is complete.
-- Signal that shutdown has started.
-
-Understand the difference between event modes:
-
-- Manual-reset event: remains signaled until explicitly reset.
-- Auto-reset event: automatically resets after a successful wait, typically releasing one waiter.
-
-Do not assume that an event is equivalent to a queue. An event signals that something happened; it does not necessarily count the number of pending operations.
-
-If multiple work items must be processed, maintain an explicit queue or counter protected by an appropriate synchronization mechanism.
-
-### 4.4. TThreadList
-
-`TThreadList` provides synchronized access to a list.
-
-Use its locking mechanism consistently:
+### 4.4 TThreadList
 
 ```pascal
 L := FList.LockList;
 try
-  // Access the list.
+  // Access list.
 finally
   FList.UnlockList;
 end;
 ```
 
-Do not retain references to internal list elements beyond the protected period unless their lifetime is independently guaranteed.
+Don't retain internal refs beyond protected period unless lifetime guaranteed. Don't execute lengthy ops under lock. For complex ops: copy refs/values under lock, process after release. **Protecting list ≠ protecting stored objects.**
 
-Avoid executing lengthy operations while holding the list lock.
+### 4.5 Atomic Operations
 
-For complex operations, consider copying the required references or values under the lock and processing them after releasing it.
-
-Remember that protecting the list structure does not automatically protect the objects stored inside it.
-
-### 4.5. Atomic operations
-
-Atomic operations are appropriate for simple state variables such as:
-
-- Cancellation flags.
-- Reference counters.
-- Independent counters.
-- State transitions that fit into one atomic operation.
-
-Free Pascal provides atomic operations through RTL facilities such as `InterlockedIncrement`, `InterlockedDecrement`, `InterlockedExchange`, and compare-and-exchange operations. Exact declarations and availability should be verified for the target FPC version and platform.
-
-Example:
+For simple state: cancellation flags, ref counters, independent counters, single-atom state transitions. RTL: `InterlockedIncrement`, `InterlockedDecrement`, `InterlockedExchange`, compare-and-exchange. **Verify for target FPC version/platform.**
 
 ```pascal
 InterlockedExchange(FStopping, 1);
 ```
 
-Atomic operations do not automatically make a group of related fields consistent.
-
-For example, changing a pointer atomically does not guarantee that the pointed-to object remains alive.
-
-Do not implement lock-free structures without understanding memory ordering, publication guarantees, ABA problems, and reclamation of objects.
-
-For ordinary application code, a well-designed lock-based solution is usually preferable to an unnecessarily complex lock-free implementation.
+**Atom changing pointer ≠ object stays alive.** Don't implement lock-free structures without understanding memory ordering, publication, ABA, reclamation. Lock-based usually preferable.
 
 ## 5. Shared Object Access
 
-### 5.1. Shared object with multiple worker threads
+### 5.1 Multiple Workers
 
-An object may be accessed by several independent `TThread` instances.
-
-A common architecture is:
-
-- One object owns the shared state.
-- Several worker threads perform operations on that state.
-- A synchronization mechanism protects mutable data.
-- A separate shutdown protocol controls object lifetime.
-
-The object should expose thread-safe operations rather than exposing internal mutable fields.
-
-Example:
+One object owns shared state, several workers operate on it, sync protects mutable data, separate shutdown controls lifetime. Expose thread-safe operations, not internal mutable fields.
 
 ```pascal
 type
@@ -297,294 +139,126 @@ type
   public
     constructor Create;
     destructor Destroy; override;
-
     function TrySetValue(AValue: Integer): Boolean;
     function TryGetValue(out AValue: Integer): Boolean;
     procedure BeginShutdown;
   end;
-```
 
-Example operation:
-
-```pascal
 function TSharedState.TrySetValue(AValue: Integer): Boolean;
 begin
   FLock.Enter;
   try
     Result := not FStopping;
-
-    if Result then
-      FValue := AValue;
+    if Result then FValue := AValue;
   finally
     FLock.Leave;
   end;
 end;
 ```
 
-This protects the internal state and rejects operations after shutdown has started.
+Protects state + rejects after shutdown. **Doesn't guarantee object alive during method entry** — guarantee from owner or separate protocol.
 
-However, it does not by itself guarantee that the object will remain alive while a caller is entering the method. That guarantee must come from the owner or a separate lifetime-management protocol.
+### 5.2 Object Lifetime
 
-### 5.2. Object lifetime and external callers
+Dangerous: thread destroys object while another enters method. Lock inside object can't solve — second thread must dereference before entering lock.
 
-A particularly dangerous situation occurs when one thread destroys an object while another thread is about to call one of its methods.
+Solutions: owner joins all threads before destroy, owner controls access via lifetime gate, ref counting with safe acquisition, dedicated owner thread, never destroyed until app shutdown. **Simplest: owner ensures all users finished before destroy.**
 
-A lock inside the object cannot solve this problem because the second thread must dereference the object before it can enter the lock.
+### 5.3 Reference Counting
 
-Possible solutions:
-
-- The owner joins all threads before destruction.
-- The owner controls access through a separate lifetime gate.
-- The application uses reference counting with a correctly designed acquisition protocol.
-- Access is serialized through a dedicated owner thread.
-- The object is never destroyed until the application-wide shutdown phase.
-
-The simplest reliable solution is often to make the owner responsible for ensuring that all users have finished before destruction.
-
-### 5.3. Reference counting
-
-Reference counting can help manage shared object lifetime, but only when acquisition and release are themselves safe.
-
-A naive sequence such as:
-
-1. Read a shared object pointer.
-2. Increment its reference count.
-3. Use the object.
-
-is not safe if another thread can destroy the object between steps 1 and 2.
-
-The process of obtaining a reference must be synchronized with the process of removing and destroying the object.
-
-Do not assume that `IInterface` reference counting automatically solves every shared-object lifetime problem. Verify the interface model, reference-counting implementation, and thread-safety properties.
+Naive sequence (read ptr → inc ref → use) unsafe if another thread can destroy between read and inc. **Obtaining reference must be synchronized with removal/destruction.** `IInterface` ref counting ≠ automatic solution for every shared-object lifetime problem. Verify model, impl, thread-safety.
 
 ## 6. Cancellation and Shutdown
 
-### 6.1. Shutdown is a protocol
+### 6.1 Shutdown Protocol
 
-Shutdown should be designed before implementing worker threads.
-
-A typical protocol:
-
-1. Stop accepting new tasks.
-2. Publish the stopping state.
-3. Signal cancellation or wake blocked workers.
-4. Allow workers to finish or abandon pending work according to the policy.
+1. Stop accepting tasks.
+2. Publish stopping state.
+3. Signal cancellation/wake blocked.
+4. Finish/abandon pending per policy.
 5. Wait for all workers.
 6. Release shared resources.
-7. Destroy synchronization primitives.
-8. Destroy the owning object.
+7. Destroy sync primitives.
+8. Destroy owning object.
 
-The order matters.
+**Order matters. Don't destroy queues/events/locks/shared objects while workers may access.**
 
-Do not destroy queues, events, locks, or shared objects while workers may still access them.
+### 6.2 Cancellation Policies
 
-### 6.2. Cancellation policies
+- Drain: finish queued tasks.
+- Cancel pending: active finish, queued discard.
+- Immediate cooperative: stop at next point.
+- Deadline-based: bounded period then report incomplete.
 
-Choose a clear policy for pending work:
+**Policy must be explicit and consistent.**
 
-- Drain: workers finish all queued tasks before exiting.
-- Cancel pending: active tasks may finish, but queued tasks are discarded.
-- Immediate cooperative cancellation: workers stop at their next cancellation point.
-- Deadline-based shutdown: workers are given a bounded period to finish, after which the application reports an incomplete shutdown.
-
-The policy should be explicit and consistent across the application.
-
-### 6.3. Graceful shutdown example
-
-The following is a conceptual example. It assumes that the owner controls the worker collection and that no external code can create new workers during shutdown.
+### 6.3 Graceful Shutdown
 
 ```pascal
 procedure TWorkerManager.Shutdown;
 var
   I: Integer;
 begin
-  if FStopping then
-    Exit;
-
+  if FStopping then Exit;
   FStopping := True;
-
-  // Wake workers and request termination.
   for I := 0 to FWorkers.Count - 1 do
   begin
     FWorkers[I].Terminate;
     FWorkers[I].WakeUp;
   end;
-
-  // Wait for all workers.
   for I := 0 to FWorkers.Count - 1 do
     FWorkers[I].WaitFor;
-
-  // Only now can worker-related resources be destroyed.
   FreeAndNil(FWorkers);
 end;
 ```
 
-`WakeUp` is illustrative and must be implemented using the actual blocking primitive used by the worker.
-
-If `Shutdown` may be called concurrently, its own execution must be serialized. A simple Boolean flag is not sufficient to make concurrent shutdown calls safe.
-
-Also consider whether `WaitFor` can be called from the main thread, whether workers require main-thread synchronization to finish, and whether waiting can create a deadlock.
+`WakeUp` illustrative — implement with actual blocking primitive. If Shutdown called concurrently: Boolean flag insufficient for safety. Consider: WaitFor from main thread, workers requiring main-thread sync to finish, deadlock potential.
 
 ## 7. Deadlocks and Race Conditions
 
-### 7.1. Deadlock
+### 7.1 Deadlock
 
-A deadlock occurs when threads wait indefinitely for resources or events that cannot become available.
+Causes: inconsistent lock order, waiting while holding lock, sync-dependent callbacks under lock, circular queue deps, main thread blocked while workers need main-thread.
 
-Common causes:
+**Lock ordering rule:** globally consistent order (A → B → C). Never opposite order.
 
-- Acquiring locks in inconsistent order.
-- Waiting for another thread while holding a lock.
-- Calling synchronization-dependent callbacks while holding a lock.
-- Circular dependencies between worker queues.
-- Blocking the main thread while workers require main-thread execution.
+### 7.2 Race Conditions
 
-Lock ordering rule:
+Correctness depends on timing/ordering. Examples: check flag then act without sync, read ptr while another frees, update related fields independently, modify list while enumerate, destroy event while another waits. **Review every shared state transition, not just assignments.**
 
-If an operation needs multiple locks, acquire them in a globally consistent order.
+### 7.3 Lock Inversion
 
-For example:
+Don't call user code under internal locks. Callbacks/events/virtual methods/interfaces may acquire other locks or re-enter.
 
-```text
-Lock A -> Lock B -> Lock C
-```
-
-Never allow another code path to acquire the same locks in the opposite order.
-
-### 7.2. Race conditions
-
-A race condition occurs when correctness depends on the timing or ordering of concurrent operations.
-
-Typical examples:
-
-- Checking a flag and then acting on it without synchronization.
-- Reading a pointer while another thread frees the object.
-- Updating related fields independently.
-- Modifying a list while another thread enumerates it.
-- Destroying an event while another thread is waiting on it.
-
-Review every shared state transition, not just individual assignments.
-
-### 7.3. Avoid lock inversion
-
-Do not call arbitrary user code while holding internal locks.
-
-Callbacks, event handlers, virtual methods, and interface calls may acquire other locks or invoke code that re-enters the original object.
-
-A safer pattern:
-
-1. Acquire the lock.
-2. Update internal state.
-3. Copy the information needed for notification.
-4. Release the lock.
-5. Invoke external code.
-
-This reduces the risk of deadlocks and unexpected reentrancy.
+Safer pattern: acquire lock → update state → copy info for notification → release lock → invoke external code.
 
 ## 8. Thread Pools and Task Queues
 
-### 8.1. Separate task ownership from worker execution
+### 8.1 Separate Concerns
 
-A thread pool should distinguish:
+Distinguish: task creation, submission, queue ownership, execution, cancellation, completion notification, task destruction. Queue needs explicit sync policy. **Don't destroy task while worker executing.**
 
-- Task creation.
-- Task submission.
-- Task queue ownership.
-- Task execution.
-- Cancellation.
-- Completion notification.
-- Task destruction.
+### 8.2 Queue Design
 
-The queue should have an explicit synchronization policy.
+Contains: protected collection, sync event, stopping state, documented ownership policy.
 
-A task should not be destroyed while a worker is executing it.
+Worker loop: wait for work/shutdown → acquire lock → check shutdown/tasks → remove task → release lock → execute → repeat. **Execute outside queue lock.**
 
-### 8.2. Queue design
+### 8.3 Backpressure
 
-A typical queue contains:
+Bounded queue or overload policy when producer rate > processing rate: producer block, reject, replace obsolete, drop low-priority, coalesce, separate priority queues. **Unbounded queue = uncontrolled memory.**
 
-- A protected task collection.
-- A synchronization event.
-- A stopping state.
-- A documented task ownership policy.
+## 9. Main Thread and GUI
 
-A worker loop conceptually performs:
+LCL controls = main thread. Don't access from workers directly. Use `TThread.Synchronize`, `TThread.Queue`, app-level message queue.
 
-```text
-Wait for work or shutdown
-        |
-        v
-Acquire queue lock
-        |
-        v
-Check shutdown and pending tasks
-        |
-        v
-Remove one task from queue
-        |
-        v
-Release queue lock
-        |
-        v
-Execute task
-        |
-        v
-Repeat
-```
+Consider: Synchronize may block worker, WaitFor on main thread can deadlock if worker waiting for Synchronize, queued callbacks may outlive referenced objects, callback must not access destroyed form/component.
 
-Execute tasks outside the queue lock.
-
-Otherwise, a long-running task can block all other producers and consumers.
-
-### 8.3. Backpressure
-
-A task queue should have a defined capacity or overload policy when the producer rate can exceed the processing rate.
-
-Possible policies:
-
-- Bounded queue with producer blocking.
-- Reject new tasks.
-- Replace obsolete tasks.
-- Drop low-priority tasks.
-- Apply task coalescing.
-- Separate queues by priority.
-
-An unbounded queue can turn a temporary performance problem into uncontrolled memory consumption.
-
-## 9. Main Thread and GUI Applications
-
-In Lazarus/LCL applications, GUI controls generally belong to the main thread.
-
-Worker threads must not directly manipulate GUI controls unless the relevant API explicitly guarantees thread safety.
-
-Use appropriate main-thread synchronization mechanisms, such as:
-
-- `TThread.Synchronize`.
-- `TThread.Queue`.
-- An application-level message queue.
-
-Consider the following:
-
-- `Synchronize` may block the worker until the main thread processes the call.
-- Calling `WaitFor` on the main thread can deadlock if a worker is waiting for `Synchronize`.
-- Queued callbacks may outlive the objects they reference.
-- A callback must not access a form or component after its destruction.
-
-For frequent updates, batch notifications or transfer data through a queue rather than synchronizing every small operation.
+**Frequent updates: batch or queue, don't synchronize every small op.**
 
 ## 10. Exception Handling
 
-Exceptions must not silently terminate worker execution or leave shared state inconsistent.
-
-A worker should define an explicit exception policy:
-
-- Catch and log task-level exceptions.
-- Preserve the worker pool if one task fails.
-- Mark failed tasks appropriately.
-- Notify the owner when necessary.
-- Ensure all acquired resources are released.
-
-Example:
+Exceptions must not silently terminate workers or leave shared state inconsistent.
 
 ```pascal
 procedure TWorker.Execute;
@@ -594,142 +268,42 @@ begin
     try
       ExecuteNextTask;
     except
-      on E: Exception do
-        LogWorkerException(E);
+      on E: Exception do LogWorkerException(E);
     end;
   end;
 end;
 ```
 
-The example is intentionally simplified. The actual implementation must distinguish recoverable task errors from errors that invalidate the worker or the entire subsystem.
+Distinguish recoverable task errors from errors invalidating worker/subsystem. **Don't allow exceptions cross thread boundaries without handling.**
 
-Do not allow exceptions to cross thread boundaries without an explicit handling mechanism.
+## 11. Performance
 
-## 11. Performance Considerations
-
-Correctness comes first, but synchronization can become a performance bottleneck.
-
-Prefer:
-
-- Short critical sections.
-- Minimal shared mutable state.
-- Thread-local temporary data.
-- Batching of updates.
-- Immutable snapshots for read-heavy data.
-- Dedicated owner threads for complex shared resources.
-- Coarse-grained synchronization when it simplifies correctness without unacceptable contention.
-
-Avoid:
-
-- Excessive locking around independent fields.
-- Busy waiting.
-- Repeated creation and destruction of threads for short tasks.
-- Holding locks during I/O.
-- Unbounded task queues.
-- High-frequency main-thread synchronization.
-
-Measure contention and throughput under realistic workloads. Do not optimize based solely on theoretical lock costs.
+Correctness first. Prefer: short critical sections, minimal shared mutable state, thread-local temps, update batching, immutable read-heavy snapshots, dedicated owner threads, coarse-grained sync when simplifies correctness. Avoid: excessive locking, busy waiting, repeated thread creation for short tasks, holding locks during I/O, unbounded queues, high-freq Synchronize. **Measure under realistic workloads.**
 
 ## 12. Diagnostics and Testing
 
-Multithreaded code requires tests that exercise lifecycle transitions, not only normal execution.
+Test lifecycle transitions, not just normal execution: shutdown idle/working/blocked, cancellation during long ops, concurrent submission/access, repeated init/shutdown, task exceptions, queue overload, object destruction with pending callbacks.
 
-Important scenarios:
+Diagnostics: thread/task IDs, state transition logging, worker start/stop, queue size/latency, lock timing, shutdown duration. **Stress test, repeat under different timing. One passing test ≠ thread safety.**
 
-- Shutdown while workers are idle.
-- Shutdown while workers are executing tasks.
-- Shutdown while workers are blocked.
-- Cancellation during long-running operations.
-- Concurrent task submission.
-- Concurrent access to shared state.
-- Repeated initialization and shutdown.
-- Exceptions during task execution.
-- Queue overload.
-- Destruction of objects with pending callbacks.
+## 13. Checklist
 
-Useful diagnostics:
+**Ownership/lifetime:** documented owner per shared object, lifetime exceeds all users, no access after destroy begins, sync primitives destroyed after all users finish.
 
-- Thread identifiers in logs.
-- Task identifiers.
-- State transition logging.
-- Worker start/stop events.
-- Queue size and processing latency.
-- Lock acquisition timing.
-- Shutdown duration.
+**Synchronization:** sync policy per mutable shared resource, exception-safe lock release, consistent lock ordering, no external callbacks under internal locks (without clear reason), atomic ops guarantees sufficient.
 
-Use stress tests and repeat execution under different timing conditions.
+**Cancellation/shutdown:** cooperative termination, blocked workers awoken, new tasks rejected after shutdown, pending task behavior defined, all workers joined before shared resource destroy, concurrent shutdown safe.
 
-A test that passes once does not prove thread safety.
-
-## 13. Engineering Checklist
-
-### Ownership and lifetime
-
-- [ ] Every shared object has a documented owner.
-- [ ] Object lifetime exceeds the lifetime of all possible users.
-- [ ] No thread can access an object after destruction begins.
-- [ ] Synchronization primitives are destroyed only after all users have finished.
-
-### Synchronization
-
-- [ ] Every mutable shared resource has a synchronization policy.
-- [ ] Every lock acquisition has exception-safe release.
-- [ ] Lock ordering is consistent.
-- [ ] External callbacks are not invoked under internal locks without a clear reason.
-- [ ] Atomic operations are used only where their guarantees are sufficient.
-
-### Cancellation and shutdown
-
-- [ ] Termination is cooperative.
-- [ ] Blocking workers can be awakened.
-- [ ] New tasks are rejected after shutdown begins.
-- [ ] Pending task behavior is explicitly defined.
-- [ ] All workers are joined before shared resources are destroyed.
-- [ ] Concurrent shutdown calls are handled safely.
-
-### Reliability
-
-- [ ] Worker exceptions are handled.
-- [ ] Main-thread synchronization cannot create shutdown deadlocks.
-- [ ] Queues have an overload policy.
-- [ ] Lifecycle transitions are tested.
-- [ ] Diagnostic logging is sufficient to investigate failures.
+**Reliability:** worker exceptions handled, main-thread sync can't deadlock on shutdown, queues have overload policy, lifecycle tested, diagnostic logging sufficient.
 
 ## 14. Source-Based Verification
 
-Threading behavior must be verified against the actual FPC version and target platform.
+Verify against actual FPC version/platform: `Classes` (TThread lifecycle/sync), `SyncObjs` (sync primitives), RTL atomics (declarations/platform impl), platform threading backends, FPC tests/regressions.
 
-When investigating implementation details, inspect:
+Pay attention to: constructor defaults/suspended behavior, FreeOnTerminate semantics, WaitFor behavior, Synchronize/Queue impl, event reset/wait semantics, atomic guarantees, platform sync behavior. **Don't assume Delphi docs describe FPC release behavior.**
 
-- `Classes` — `TThread` lifecycle and synchronization methods.
-- `SyncObjs` — synchronization primitive implementations.
-- RTL atomic operation declarations and platform-specific implementations.
-- Platform threading backends.
-- FPC tests and regression cases.
+## 15. Final Standard
 
-Pay particular attention to:
+Multithreaded component reliable when: (1) ownership explicit, (2) shared state consistently synced, (3) shutdown prevents new access + waits for users, (4) cancellation predictable, (5) sync primitives outlive every user, (6) failure/overload defined, (7) tested under concurrency, (8) version/platform assumptions verified.
 
-- Constructor defaults and suspended-thread behavior.
-- `FreeOnTerminate` semantics.
-- `WaitFor` behavior.
-- `Synchronize` and `Queue` implementation.
-- Event reset and wait semantics.
-- Atomic operation guarantees.
-- Platform-specific synchronization behavior.
-
-Do not assume that Delphi documentation fully describes the behavior of a particular FPC release.
-
-## 15. Final Engineering Standard
-
-A multithreaded component is considered reliable only when:
-
-1. Its ownership model is explicit.
-2. Its shared state is consistently synchronized.
-3. Its shutdown protocol prevents new access and waits for existing users.
-4. Its cancellation behavior is predictable.
-5. Its synchronization primitives outlive every possible user.
-6. Its failure and overload behavior is defined.
-7. Its behavior has been tested under concurrent execution.
-8. Version- and platform-dependent assumptions have been verified against the actual implementation.
-
-**The central rule: never destroy a shared resource until the system can prove that no thread can still access it.**
+**Central rule: never destroy shared resource until system proves no thread can access it.**

@@ -1,850 +1,266 @@
 # Cross-Platform Development
 
-**Version:** 1.0  
-**Scope:** Free Pascal, Windows, Linux, Lazarus, RTL/FCL, native libraries and platform-specific APIs.
+**Version:** 1.0 | **Scope:** Free Pascal, Windows, Linux, Lazarus, RTL/FCL, native libraries, platform APIs.
 
 ## 1. Purpose
 
-This document defines engineering practices for developing and maintaining cross-platform applications using Free Pascal.
+Maintain consistent behavior across OSes, minimize platform-dependent code, isolate OS-specific functionality, ensure reproducible builds, avoid assumptions about filesystem/encoding/process/threading, verify runtime compatibility (not just compilation).
 
-The primary goals are:
-
-- Maintain consistent application behavior across operating systems.
-- Minimize platform-dependent code.
-- Isolate operating-system-specific functionality.
-- Ensure reproducible builds for different targets.
-- Avoid assumptions about filesystem, encoding, process, and threading behavior.
-- Verify runtime compatibility rather than relying exclusively on successful compilation.
-
-The engineering agent must distinguish between source compatibility, binary compatibility, and behavioral compatibility.
+Distinguish: source compatibility, binary compatibility, behavioral compatibility.
 
 ## 2. Core Principles
 
-### 2.1. Portability by design
+### 2.1 Portability by design
 
-Prefer portable RTL/FCL functionality when it provides the required behavior.
+Prefer portable RTL/FCL. Use platform APIs only when: unavailable through portable interfaces, native APIs provide necessary capability, performance justifies, OS integration requires. **Isolate platform-specific code behind narrow interfaces.**
 
-Use platform-specific APIs only when:
+### 2.2 Explicit platform assumptions
 
-- The functionality is unavailable through portable interfaces.
-- Native APIs provide a necessary capability.
-- Performance requirements justify platform-specific implementation.
-- Integration with the operating system requires native functionality.
+Never assume Windows = Linux. Differences: filesystem semantics, permissions, path separators, filename case sensitivity, shared libraries, process creation, signals, threading, time/locale, character encoding, GUI backends, dynamic linking, env vars. **Compilation ≠ runtime compatibility.**
 
-Keep platform-specific code isolated behind narrow interfaces.
+### 2.3 Target-aware implementation
 
-### 2.2. Explicit platform assumptions
-
-Never assume that Windows and Linux behave identically.
-
-Consider differences in:
-
-- Filesystem semantics.
-- File permissions.
-- Path separators.
-- Filename case sensitivity.
-- Shared libraries.
-- Process creation.
-- Signals and termination.
-- Threading.
-- Time and locale.
-- Character encoding.
-- GUI backends.
-- Dynamic linking.
-- Environment variables.
-
-A successful compilation does not prove runtime compatibility.
-
-### 2.3. Target-aware implementation
-
-Always distinguish between:
-
-- Host operating system — where the compiler or build process runs.
-- Target operating system — where the resulting executable runs.
-- Target CPU architecture.
-- Target ABI.
-- Available runtime libraries.
-
-Do not infer the target platform solely from the machine performing the build.
+Distinguish: host OS (build machine), target OS (executable runs), target CPU arch, target ABI, available runtime libs. **Don't infer target from build machine.**
 
 ## 3. Conditional Compilation
 
-### 3.1. Platform directives
-
-Free Pascal supports conditional compilation using predefined symbols and compiler directives.
-
-Typical platform symbols include:
+### 3.1 Platform Directives
 
 ```pascal
-{$IFDEF MSWINDOWS}
-  // Windows implementation.
+{$IFDEF MSWINDOWS}  // Windows
 {$ENDIF}
-
-{$IFDEF UNIX}
-  // Unix-like implementation.
+{$IFDEF UNIX}       // Unix-like
 {$ENDIF}
-
-{$IFDEF LINUX}
-  // Linux implementation.
+{$IFDEF LINUX}      // Linux
+{$ENDIF}
+{$IFDEF CPUX86_64}  // x86-64
+{$ENDIF}
+{$IFDEF CPUAARCH64} // ARM64
 {$ENDIF}
 ```
 
-Other useful conditions include:
+Verify exact predefined symbols for target FPC version. **Don't confuse OS symbols with CPU arch symbols.**
 
-```pascal
-{$IFDEF CPUX86_64}
-  // x86-64 implementation.
-{$ENDIF}
+### 3.2 Keep Localized
 
-{$IFDEF CPUAARCH64}
-  // ARM64 implementation.
-{$ENDIF}
+Avoid scattering platform checks through business logic. Prefer platform service abstraction:
+
 ```
-
-Verify the exact predefined symbols for the target compiler version.
-
-Do not confuse operating-system symbols with CPU architecture symbols.
-
-### 3.2. Keep conditional compilation localized
-
-Avoid scattering platform checks throughout business logic.
-
-Prefer:
-
-```pascal
-type
-  TPlatformService = class
-  public
-    procedure Initialize;
-    procedure Execute;
-  end;
-```
-
-with platform-specific implementations selected in a limited number of units.
-
-For example:
-
-```text
 Platform/
     PlatformService.pas
     PlatformService.Windows.pas
     PlatformService.Linux.pas
 ```
 
-The exact organization depends on the project's build system.
+### 3.3 Avoid Excessive IFDEF
 
-### 3.3. Avoid excessive conditional branches
+Many nested IFDEFs = hard to understand/maintain. When implementations differ significantly, separate into different units/classes. Keep shared algorithms independent of platform details.
 
-A unit containing many nested `IFDEF` blocks becomes difficult to understand and maintain.
+### 3.4 Compiler-Version Conditions
 
-When platform implementations differ significantly, separate them into different units or classes.
-
-Keep shared algorithms independent of platform-specific details.
-
-### 3.4. Compiler-version conditions
-
-Operating-system conditions and compiler-version conditions solve different problems.
-
-Use compiler-version checks only when a genuine compatibility difference exists.
-
-Document why a version-specific branch is required and when it can be removed.
-
-Avoid accumulating obsolete compatibility branches without verification.
+Use only for genuine compatibility differences. Document why version-specific branch needed and when removable. **Avoid accumulating obsolete branches.**
 
 ## 4. Filesystem and Paths
 
-### 4.1. Path construction
+### 4.1 Path Construction
 
-Never assume that a path separator is always `/` or `\`.
+Never assume path separator. Use RTL utilities: `IncludeTrailingPathDelimiter`, `ExcludeTrailingPathDelimiter`, `ExtractFilePath`, `ExtractFileName`, `ExpandFileName`, `ExtractFileDir`, `GetCurrentDir`, `SetCurrentDir`. Use `PathDelim` when direct handling needed. Prefer constructing from components over hardcoded separators.
 
-Use RTL path utilities where possible:
+### 4.2 Case Sensitivity
 
-- `IncludeTrailingPathDelimiter`
-- `ExcludeTrailingPathDelimiter`
-- `ExtractFilePath`
-- `ExtractFileName`
-- `ExpandFileName`
-- `ExtractFileDir`
-- `GetCurrentDir`
-- `SetCurrentDir`
+Windows commonly case-insensitive, Linux commonly case-sensitive. `Data/Config.ini` ≠ `data/config.ini` on Linux. Check: unit filenames, resource filenames, config references, dynamic libs, asset dirs, generated files. **Use consistent casing.**
 
-Use `PathDelim` when direct separator handling is genuinely necessary.
+### 4.3 File Permissions
 
-Prefer constructing paths from components rather than concatenating hardcoded separators.
+Don't assume created file is executable/accessible. Linux: read/write/execute permissions, dir traversal, user/group ownership, restricted accounts, read-only install dirs. **Don't assume app can write config beside executable.**
 
-### 4.2. Case sensitivity
+### 4.4 Symbolic Links
 
-Windows filesystems are commonly case-insensitive, while Linux filesystems are commonly case-sensitive.
+Linux: symlinks resolve to different locations than textual representation. When behavior depends on actual executable location: distinguish launch path, resolved path, current working dir. **Don't use cwd as substitute for executable dir.**
 
-These paths may refer to different files on Linux:
+## 5. Strings and Encoding
 
-```text
-Data/Config.ini
-data/config.ini
-```
+### 5.1 Explicit Encoding
 
-Check:
+Cross-platform code must not depend on implicit system codepages. Types: `ShortString`, `AnsiString`, `UTF8String`, `UnicodeString`, `WideString`, `RawByteString`. **Don't treat as interchangeable.**
 
-- Unit filenames.
-- Resource filenames.
-- Configuration references.
-- Dynamically loaded libraries.
-- Asset directories.
-- Generated files.
+### 5.2 UTF-8
 
-Use consistent casing throughout the project.
+Practical for cross-platform text. But `string` ≠ UTF-8 in every FPC config/API context. Define expected encoding for each external boundary: config files, network, DB, filesystem, GUI, ext process args, logs. Convert explicitly crossing boundaries.
 
-### 4.3. File permissions
+### 5.3 Character vs Byte Count
 
-Do not assume that a successfully created file is executable or accessible to every user.
+`Length(S)` on UTF-8 = byte count, not Unicode character count. **Be careful passing lengths to APIs expecting byte or character counts.**
 
-Linux distinguishes file permissions and ownership.
+### 5.4 PChar and External APIs
 
-Consider:
+`PChar` ≠ universal encoding contract. Verify: expected encoding, pointer type, null termination, pointer retention by API, buffer modification by API, byte vs character length. **Don't pass temp converted string to API retaining pointer beyond call.**
 
-- Read, write, and execute permissions.
-- Directory traversal permissions.
-- User and group ownership.
-- Application execution under restricted accounts.
-- Read-only installation directories.
+### 5.5 Text Files
 
-Avoid assuming that the application can write configuration files beside its executable.
+Differences: encoding, BOM, line endings, locale formatting. Use explicit encoding/formatting for persistent data and network protocols. **Don't rely on locale for machine-readable numeric formats.**
 
-### 4.4. Symbolic links
+## 6. OS APIs
 
-Linux supports symbolic links and filesystem paths that may resolve to different locations than their textual representation suggests.
+### 6.1 Separate Native from Business Logic
 
-When application behavior depends on the actual executable location, distinguish between:
+Windows API, POSIX, Linux syscalls, process/service mgmt, system info, device access. Wrap in platform-specific services. Business logic depends on behavior, not native API.
 
-- The path used to launch the executable.
-- The resolved executable path.
-- The current working directory.
+### 6.2 Native Type Compatibility
 
-Do not use the current working directory as a substitute for the executable directory.
+Verify: integer widths, pointer widths, struct alignment, calling conventions, record packing, boolean representation, signedness, handle types. **Pascal declaration from another platform ≠ binary-compatible.** Use exact ABI layout for external records.
 
-## 5. Strings and Character Encoding
+### 6.3 Calling Conventions
 
-### 5.1. Encoding must be explicit
+Verify against actual library headers or official docs. Incorrect conventions = stack corruption/crashes even when compiles.
 
-Cross-platform code must not depend on implicit system codepages.
+### 6.4 External Library Bindings
 
-Free Pascal string behavior depends on the string type, compiler configuration, and relevant RTL operations.
-
-Important types include:
-
-- `ShortString`
-- `AnsiString`
-- `UTF8String`
-- `UnicodeString`
-- `WideString`
-- `RawByteString`
-
-Do not treat all string types as interchangeable.
-
-### 5.2. UTF-8
-
-UTF-8 is a practical encoding for cross-platform text storage and communication.
-
-However, `string` is not automatically equivalent to UTF-8 in every FPC configuration and API context.
-
-For each external boundary, define the expected encoding:
-
-- Configuration files.
-- Network protocols.
-- Database interfaces.
-- Filesystem APIs.
-- GUI libraries.
-- External process arguments.
-- Logs.
-
-Convert explicitly when crossing encoding boundaries.
-
-### 5.3. Character count versus byte count
-
-For UTF-8 strings, byte length and character count are different.
-
-Do not assume:
-
-```pascal
-Length(S)
-```
-
-returns the number of Unicode characters.
-
-It returns the string length according to the underlying string representation.
-
-Be especially careful when passing string lengths to APIs expecting byte counts or character counts.
-
-### 5.4. PChar and external APIs
-
-`PChar` is not a universal encoding contract.
-
-When calling external libraries, verify:
-
-- Expected character encoding.
-- Expected pointer type.
-- Whether strings are null-terminated.
-- Whether the API retains the pointer after returning.
-- Whether the API modifies the supplied buffer.
-- Whether the API expects byte length or character length.
-
-Use the appropriate conversion and pointer type.
-
-Do not pass a temporary converted string to an API that retains the pointer beyond the call.
-
-### 5.5. Files and text streams
-
-Text files may differ in:
-
-- Encoding.
-- Byte order mark.
-- Line endings.
-- Locale-dependent formatting.
-
-Use explicit encoding and formatting rules for persistent data and network protocols.
-
-Do not rely on the current locale for machine-readable numeric formats.
-
-## 6. Operating-System APIs
-
-### 6.1. Separate native APIs from business logic
-
-Windows and Linux expose different native interfaces.
-
-Examples:
-
-- Windows API.
-- POSIX APIs.
-- Linux-specific system calls.
-- Process and service management.
-- System information.
-- Device access.
-
-Wrap these operations in platform-specific service implementations.
-
-Business logic should depend on the required behavior, not on the native API used to implement it.
-
-### 6.2. Native type compatibility
-
-When using external APIs, verify:
-
-- Integer widths.
-- Pointer widths.
-- Structure alignment.
-- Calling conventions.
-- Record packing.
-- Boolean representation.
-- Signedness.
-- Handle types.
-
-Do not assume that a Pascal declaration copied from another platform is binary-compatible.
-
-For external records, use the exact ABI layout required by the API.
-
-### 6.3. Calling conventions
-
-External functions may use different calling conventions.
-
-Verify declarations against the actual library headers or official API documentation.
-
-Incorrect calling conventions can cause stack corruption or crashes, even when the code compiles.
-
-### 6.4. External library bindings
-
-When importing functions from shared libraries, verify:
-
-- Library name on each platform.
-- Symbol availability.
-- Function signature.
-- Calling convention.
-- Required library version.
-- Runtime search paths.
-- Dependency chain.
-
-Keep platform-specific library declarations separate where necessary.
+Verify: library name per platform, symbol availability, function signature, calling convention, required version, runtime search paths, dependency chain. Keep platform-specific declarations separate where needed.
 
 ## 7. Dynamic Libraries and Linking
 
-### 7.1. Library naming
+### 7.1 Naming
 
-Dynamic library naming differs across platforms.
+`.dll` (Windows), `.so` (Linux), `.dylib` (macOS). **Don't hardcode filename in shared logic.** Use platform config or platform service.
 
-Typical examples:
+### 7.2 Runtime Loading
 
-| Platform | Library format |
-|---|---|
-| Windows | `.dll` |
-| Linux | `.so` |
-| macOS | `.dylib` |
+Handle failures: not found, missing symbol, incompatible version, missing transitive dep, wrong arch, wrong search path, insufficient permissions. Lib may exist but fail due to unavailable dependencies. **Log actual loading error when API provides.**
 
-Do not hardcode a library filename in shared application logic.
+### 7.3 ABI Compatibility
 
-Use platform-specific configuration or a platform service.
+Binary contract. Verify: exported symbols, calling conventions, param sizes, struct layout, memory ownership, alloc/dealloc rules, exception boundaries. **Don't pass complex managed Pascal types across binary interface unless both sides support same ABI/ownership.** Prefer stable C-compatible interfaces.
 
-### 7.2. Runtime loading
+### 7.4 Deployment
 
-When using `Dynlibs` or native loading APIs, handle failures explicitly.
-
-Consider:
-
-- Library not found.
-- Missing exported symbol.
-- Incompatible library version.
-- Missing transitive dependency.
-- Incorrect architecture.
-- Incorrect search path.
-- Insufficient permissions.
-
-A library may exist but still fail to load because one of its dependencies is unavailable.
-
-Log the actual loading error when the platform API provides it.
-
-### 7.3. ABI compatibility
-
-A shared library interface is a binary contract.
-
-Verify:
-
-- Exported symbol names.
-- Calling conventions.
-- Parameter sizes.
-- Structure layout.
-- Memory ownership.
-- Allocation and deallocation rules.
-- Exception boundaries.
-
-Avoid passing complex managed Pascal types across a binary interface unless both sides explicitly support the same ABI and ownership semantics.
-
-Prefer stable C-compatible interfaces for interoperability.
-
-### 7.4. Deployment dependencies
-
-A successful build does not guarantee that the target machine contains all required runtime libraries.
-
-Check:
-
-- FPC runtime dependencies.
-- External shared libraries.
-- GUI toolkit dependencies.
-- C runtime dependencies.
-- Required library versions.
-- Runtime search paths.
-
-On Linux, tools such as `ldd` can help inspect dynamic dependencies. Do not treat its output as a complete security or deployment validation.
-
-On Windows, use an appropriate dependency inspection tool.
+Successful build ≠ target has runtime libs. Check: FPC runtime deps, ext shared libs, GUI toolkit deps, C runtime deps, required versions, runtime search paths. Linux: `ldd` for dynamic deps (not complete security/deployment validation). Windows: appropriate dependency tool.
 
 ## 8. Process Management
 
-### 8.1. Executable invocation
+### 8.1 Executable Invocation
 
-Process creation differs between operating systems.
+Portable process APIs when possible, verify for FPC version. Consider: exe lookup, arg quoting, working dir, env vars, stdin/stdout/stderr, exit codes, termination, child lifetime.
 
-Use portable process APIs when possible, but verify their behavior for the selected FPC version.
+### 8.2 Argument Quoting
 
-Consider:
+Windows and Unix use different argument parsing. **Prefer APIs accepting exe name and arg list separately.** If raw command line: implement quoting per target platform rules.
 
-- Executable lookup.
-- Argument quoting.
-- Working directory.
-- Environment variables.
-- Standard input/output/error.
-- Exit codes.
-- Process termination.
-- Child process lifetime.
+### 8.3 Environment Variables
 
-### 8.2. Argument quoting
+Names/conventions differ: `PATH`, `HOME`, `USERPROFILE`, `TEMP`, `TMP`. **Don't assume every variable exists.** Use platform-appropriate directory discovery.
 
-Do not build command lines by blindly concatenating strings.
+### 8.4 Process Termination
 
-Windows and Unix-like systems use different argument parsing rules.
+Terminating ≠ identical consequences across platforms. Consider: child processes, open fds/handles, temp files, buffered output, ext resources, graceful shutdown. **Prefer cooperative shutdown when controlling child.**
 
-Prefer APIs that accept executable names and argument lists separately.
+## 9. Time, Locale, Numeric Formatting
 
-If a raw command line is required, implement quoting according to the target platform's actual process creation rules.
+### 9.1 Time Zones
 
-### 8.3. Environment variables
+Don't assume system time = UTC or fixed timezone. Distinguish: UTC, local time, monotonic time, timezone-aware timestamps. Use UTC for interoperable timestamps. Use monotonic clocks for elapsed time. **Don't calculate durations by subtracting local wall-clock timestamps when clock adjustments possible.**
 
-Environment variable names and conventions may differ.
+### 9.2 Locale
 
-Examples include:
+Formatting differs: `1.25` vs `1,25`. Don't use locale-dependent formatting for machine-readable protocols/config unless format requires. Define invariant formatting for: floats, dates, decimal separators, thousands separators, booleans.
 
-- `PATH`
-- `HOME`
-- `USERPROFILE`
-- `TEMP`
-- `TMP`
+### 9.3 Daylight Saving Time
 
-Do not assume that every variable exists.
-
-Use platform-appropriate directory discovery functions when possible.
-
-### 8.4. Process termination
-
-Do not assume that terminating a process has identical consequences across platforms.
-
-Consider:
-
-- Child processes.
-- Open file descriptors and handles.
-- Temporary files.
-- Buffered output.
-- External resources.
-- Graceful shutdown behavior.
-
-Prefer cooperative shutdown when the application controls the child process.
-
-## 9. Time, Locale, and Numeric Formatting
-
-### 9.1. Time zones
-
-Do not assume that system time is UTC or that the system timezone is fixed.
-
-Distinguish between:
-
-- UTC.
-- Local time.
-- Monotonic time.
-- Timezone-aware timestamps.
-
-Use UTC for interoperable timestamps and persistent event records where appropriate.
-
-Use monotonic clocks for measuring elapsed time.
-
-Do not calculate durations by subtracting local wall-clock timestamps when clock adjustments can occur.
-
-### 9.2. Locale
-
-Formatting can differ based on locale.
-
-Examples:
-
-```text
-1.25
-1,25
-```
-
-Do not use locale-dependent formatting for machine-readable protocols or configuration values unless the format explicitly requires it.
-
-Define invariant formatting for:
-
-- Floating-point values.
-- Dates.
-- Decimal separators.
-- Thousands separators.
-- Boolean values.
-
-### 9.3. Daylight saving time
-
-Local time can be ambiguous or nonexistent around daylight-saving transitions.
-
-Do not use local timestamps as unique event identifiers.
-
-When scheduling or logging time-sensitive operations, define the intended timezone and ambiguity policy.
+Local time can be ambiguous/nonexistent around DST transitions. **Don't use local timestamps as unique event IDs.** Define timezone and ambiguity policy for scheduling/logging.
 
 ## 10. Threading and Synchronization
 
-### 10.1. Portable synchronization
+### 10.1 Portable Sync
 
-Prefer FPC synchronization abstractions when their behavior meets the requirements.
+Prefer FPC sync abstractions when requirements met. Avoid native sync APIs in shared code unnecessarily. Verify platform-specific impl when correctness depends.
 
-Avoid introducing native synchronization APIs into shared code unnecessarily.
+### 10.2 Memory and Atomics
 
-Verify platform-specific implementation details when correctness depends on them.
+Don't assume hardware/compiler behavior identical across archs. For atomics: verify supported types, alignment, memory-ordering guarantees. **Don't rely on unsynced reads/writes just because works on one arch.**
 
-### 10.2. Memory and atomic operations
+### 10.3 Thread Lifecycle
 
-Do not assume that hardware or compiler behavior is identical across architectures.
+Test: worker startup, cancellation, blocking ops, event signaling, waiting, resource destruction. **Don't assume thread scheduling/timing same on Windows and Linux.**
 
-For atomic operations, verify the supported types, alignment requirements, and memory-ordering guarantees.
+## 11. GUI and Graphics
 
-Avoid relying on unsynchronized reads and writes simply because they appear to work on one CPU architecture.
+### 11.1 Separate Rendering from Backend
 
-### 10.3. Thread lifecycle
+Distinguish: rendering algorithms, coordinate transforms, text layout, rasterization, window-system integration, native resource mgmt. **Don't embed specific GUI backend assumptions in general rendering code.**
 
-Thread shutdown must work consistently across platforms.
+### 11.2 Lazarus Widgetsets
 
-Test:
+GTK2, GTK3, Qt, Win32/Win64, others. **Behavior not necessarily identical.** Differences: control geometry, z-order, focus, DPI scaling, event delivery, native painting, font rendering, window mgmt. **Test actual widgetset used in production. Win32 fix ≠ GTK2/GTK3 fix.**
 
-- Worker startup.
-- Cancellation.
-- Blocking operations.
-- Event signaling.
-- Waiting for completion.
-- Resource destruction.
+### 11.3 DPI and Scaling
 
-Never assume that thread scheduling or timing will be the same on Windows and Linux.
+DPI differs between OS/widgetsets. Distinguish: logical coords, physical pixels, device-independent units, app scaling, OS scaling. **Don't hardcode 96 DPI. Consistent scaling model for coords and bitmaps.**
 
-## 11. GUI and Graphics Backends
+### 11.4 Native Graphics Libraries
 
-### 11.1. Separate rendering logic from backend implementation
-
-Cross-platform graphics applications should distinguish:
-
-- Rendering algorithms.
-- Coordinate transformations.
-- Text layout.
-- Rasterization.
-- Window-system integration.
-- Native resource management.
-
-Avoid embedding assumptions about a specific GUI backend into general rendering code.
-
-### 11.2. Lazarus widgetsets
-
-Lazarus LCL supports multiple widgetsets, including:
-
-- GTK2.
-- GTK3.
-- Qt.
-- Win32/Win64.
-- Other supported platform backends.
-
-Widgetset behavior is not necessarily identical.
-
-Differences may include:
-
-- Control geometry.
-- Z-order.
-- Focus handling.
-- DPI scaling.
-- Event delivery.
-- Native painting.
-- Font rendering.
-- Window management.
-
-Test the actual widgetset used in production.
-
-Do not assume that a fix verified under Win32 automatically solves the equivalent GTK2 or GTK3 problem.
-
-### 11.3. DPI and scaling
-
-DPI behavior can differ between operating systems and widgetsets.
-
-Distinguish between:
-
-- Logical coordinates.
-- Physical pixels.
-- Device-independent units.
-- Application scaling.
-- Operating-system scaling.
-
-Do not hardcode 96 DPI as a universal runtime assumption.
-
-Ensure that coordinate transformations and bitmap dimensions use a consistent scaling model.
-
-### 11.4. Native graphics libraries
-
-When using Cairo, Pango, OpenGL, or other native libraries, verify:
-
-- Library version.
-- API availability.
-- Data structure layout.
-- Coordinate conventions.
-- Resource lifetime.
-- Thread-safety requirements.
-- Rendering behavior.
-
-Rendering output may differ even when the same high-level algorithm is used.
-
-For pixel-sensitive applications, compare actual output on every supported backend.
+Cairo, Pango, OpenGL, etc. Verify: lib version, API availability, struct layout, coord conventions, resource lifetime, thread safety, rendering behavior. **Rendering output may differ even with same algorithm. For pixel-sensitive apps: compare actual output on every backend.**
 
 ## 12. Build Systems and Cross-Compilation
 
-### 12.1. Reproducible builds
+### 12.1 Reproducible Builds
 
-A cross-platform build should explicitly define:
+Explicitly define: compiler version, target CPU/OS, mode, build mode, optimization, packages, ext lib deps, output dirs. **Avoid undocumented defaults or local machine config.**
 
-- Compiler version.
-- Target CPU.
-- Target operating system.
-- Compiler mode.
-- Build mode.
-- Optimization settings.
-- Required packages.
-- External library dependencies.
-- Output directories.
+### 12.2 Cross-Compilation
 
-Avoid relying on undocumented compiler defaults or local machine configuration.
+Requires compatible toolchain and target deps. Verify: compiler target support, target assembler/linker/resource compiler, target libs/headers, package/unit compatibility. **Compiler capable of target code ≠ entire build env configured correctly.**
 
-### 12.2. Cross-compilation
+### 12.3 Isolate Build Outputs
 
-Cross-compilation requires a compatible toolchain and target dependencies.
-
-Verify:
-
-- Compiler target support.
-- Target assembler.
-- Target linker.
-- Resource compiler.
-- Target libraries.
-- Target headers where applicable.
-- Package and unit compatibility.
-
-A compiler executable capable of generating target code does not necessarily mean that the entire build environment is configured correctly.
-
-### 12.3. Isolate build outputs
-
-Do not mix outputs from different targets or configurations.
-
-Prefer a directory layout such as:
-
-```text
+```
 build/
-    debug/
-        win64/
-        linux64/
-    release/
-        win64/
-        linux64/
-    memorycheck/
-        win64/
-        linux64/
+    debug/    win64/    linux64/
+    release/  win64/    linux64/
+    memorycheck/ win64/ linux64/
 ```
 
-Separate unit output directories are important because PPU files and compiled objects depend on compiler version, target, and relevant compilation options.
+Separate unit output dirs important — PPU/object files depend on compiler version, target, compilation options.
 
-### 12.4. Build configuration
+### 12.4 Build Configuration
 
-Keep target-specific compiler options explicit.
+Keep target-specific options explicit: `-T` target OS, `-P` target processor, `-Fu` unit paths, `-Fi` include paths, `-FE` exe output, `-FU` unit output. **Verify for installed FPC version. Lazarus IDE config ≠ direct fpc CLI builds.**
 
-Examples include:
+### 12.5 Resource Compilation
 
-- `-T` target operating system.
-- `-P` target processor.
-- `-Fu` unit search paths.
-- `-Fi` include search paths.
-- `-FE` executable output directory.
-- `-FU` unit output directory.
-
-Verify the exact option behavior for the installed FPC version.
-
-Do not assume that Lazarus IDE configuration and direct `fpc` command-line builds use identical settings.
-
-### 12.5. Resource compilation
-
-Resource compilation may require different tools on different platforms.
-
-For Windows cross-compilation, verify the correct resource compiler and target architecture.
-
-Do not assume that a host resource compiler produces resources compatible with the target executable.
+Different tools per platform. For Windows cross-compilation: verify correct resource compiler and target arch. **Host resource compiler ≠ target-compatible resources.**
 
 ## 13. Testing Strategy
 
-### 13.1. Test on actual targets
+### 13.1 Test on Actual Targets
 
-Compilation for multiple platforms is necessary but insufficient.
+Compilation ≠ runtime compatibility. Test: startup, config loading, file ops, ext lib loading, process execution, threading, GUI behavior, shutdown/cleanup.
 
-Run tests on actual target environments whenever possible.
+### 13.2 Platform-Specific Regression Tests
 
-At minimum, test:
+Known differences: case-sensitive filenames, Unicode paths, permissions, dynamic lib lookup, process arg quoting, DPI scaling, widgetset control behavior, filesystem access restrictions.
 
-- Application startup.
-- Configuration loading.
-- File operations.
-- External library loading.
-- Process execution.
-- Threading.
-- GUI behavior.
-- Shutdown and cleanup.
+### 13.3 Environment Diversity
 
-### 13.2. Platform-specific regression tests
+Different Linux distros, glibc versions, GUI lib versions, desktop environments, Windows versions, user privilege levels. **One Linux distro ≠ all Linux distros.**
 
-Maintain tests for known platform differences.
+## 14. Compatibility Checklist
 
-Examples:
+**Source:** platform code isolated, conditional compilation limited/documented, paths constructed portably, casing consistent, encodings explicit, ext APIs correct ABI, locale-dependent controlled.
 
-- Case-sensitive filename handling.
-- Unicode paths.
-- Permissions.
-- Dynamic library lookup.
-- Process argument quoting.
-- DPI scaling.
-- Widgetset-specific control behavior.
-- Filesystem access restrictions.
+**Runtime:** file permissions handled, ext libs available, search paths valid, process creation/quoting correct, threading verified, timezone-aware time handling, resource cleanup every target.
 
-### 13.3. Environment diversity
+**GUI/graphics:** actual widgetsets tested, DPI verified, native lib versions checked, rendering output compared where needed, main-thread requirements respected.
 
-Test in more than one environment when the application supports multiple distributions or runtime configurations.
-
-Consider:
-
-- Different Linux distributions.
-- Different glibc versions.
-- Different GUI library versions.
-- Different desktop environments.
-- Different Windows versions.
-- Different user privilege levels.
-
-A successful test on one Linux distribution does not prove compatibility with every Linux distribution.
-
-## 14. Platform Compatibility Checklist
-
-### Source code
-
-- [ ] Platform-specific code is isolated.
-- [ ] Conditional compilation is limited and documented.
-- [ ] Filesystem paths are constructed portably.
-- [ ] Filename casing is consistent.
-- [ ] String encodings are explicit.
-- [ ] External APIs use correct ABI declarations.
-- [ ] Locale-dependent behavior is controlled.
-
-### Runtime
-
-- [ ] File permissions are handled correctly.
-- [ ] External libraries are available.
-- [ ] Runtime search paths are valid.
-- [ ] Process creation and quoting are correct.
-- [ ] Threading behavior is verified.
-- [ ] Time handling is timezone-aware where required.
-- [ ] Resource cleanup works on every target.
-
-### GUI and graphics
-
-- [ ] Actual widgetsets are tested.
-- [ ] DPI behavior is verified.
-- [ ] Native library versions are checked.
-- [ ] Rendering output is compared where necessary.
-- [ ] Main-thread requirements are respected.
-
-### Build and deployment
-
-- [ ] Compiler and target versions are recorded.
-- [ ] Output directories are isolated.
-- [ ] Cross-compilation tools are verified.
-- [ ] Runtime dependencies are documented.
-- [ ] Deployment is tested on a clean target environment.
+**Build/deployment:** compiler/target versions recorded, output dirs isolated, cross-compilation tools verified, runtime deps documented, deployment tested on clean target.
 
 ## 15. Source-Based Verification
 
-When investigating platform-dependent behavior, use the following evidence hierarchy:
+Evidence hierarchy: (1) FPC RTL/FCL source for actual version → (2) Lazarus/LCL source → (3) OS API docs → (4) native lib headers/docs → (5) changelogs/issues → (6) reproducible tests on target.
 
-1. FPC RTL/FCL source for the actual compiler version.
-2. Lazarus/LCL source for the actual Lazarus version.
-3. Official operating-system API documentation.
-4. Native library headers and documentation.
-5. Official changelogs and issue trackers.
-6. Reproducible tests on the target environment.
+For FPC: inspect platform-specific impl, don't assume shared interface = identical semantics. For native libs: verify compile-time declarations AND runtime versions. Distinguish documented guarantees from implementation details that may change.
 
-For FPC-specific behavior, inspect the relevant platform-specific implementation rather than assuming that a shared interface has identical semantics on every operating system.
+## 16. Final Rule
 
-For native libraries, verify both compile-time declarations and runtime library versions.
+Cross-platform reliable when: (1) shared logic independent of unnecessary OS details, (2) platform func isolated behind clear interfaces, (3) filesystem/encoding/locale/time assumptions explicit, (4) native API bindings match target ABI, (5) builds reproducible, (6) runtime deps known/deployable, (7) actual targets tested, (8) GUI/graphics backend diffs understood, (9) compatibility changes verified against relevant compiler/lib versions.
 
-Distinguish documented API guarantees from implementation details that may change between releases.
-
-## 16. Final Engineering Standard
-
-A cross-platform implementation is considered reliable when:
-
-1. Shared application logic is independent of unnecessary OS-specific details.
-2. Platform-dependent functionality is isolated behind clear interfaces.
-3. Filesystem, encoding, locale, and time assumptions are explicit.
-4. Native API bindings match the target ABI.
-5. Build configurations are reproducible.
-6. Runtime dependencies are known and deployable.
-7. Actual target environments have been tested.
-8. Differences in GUI and graphics backends are understood.
-9. Compatibility changes are verified against the relevant compiler and library versions.
-
-**The central rule: cross-platform compatibility is a property of the complete application and its runtime environment, not merely of its source code.**
+**Central rule: cross-platform compatibility = property of complete application and runtime environment, not merely source code.**

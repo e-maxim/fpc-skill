@@ -1,203 +1,83 @@
 # Testing and Verification in Free Pascal
 
-**Version:** 1.0
-**Scope:** FPCUnit, unit tests, integration tests, regression tests, performance tests, test design, verification standards.
+**Version:** 1.0 | **Scope:** FPCUnit, unit/integration/regression/performance tests, test design, verification standards.
 
 ## 1. Purpose
 
-This document defines testing and verification practices for Free Pascal applications.
+Testing validates correctness, prevents regression, validates performance, supports safe refactoring, documents expected behavior. **Testing = integral part of every engineering task, not optional.**
 
-Testing is not an optional activity. It is a fundamental engineering practice that:
+## 2. Principles
 
-- Validates correctness.
-- Prevents regression.
-- Validates performance characteristics.
-- Supports safe refactoring.
-- Documents expected behavior.
+### 2.1 Validate observable behavior
 
-The agent must consider testing as an integral part of every engineering task.
+Return values, side effects, exception behavior, resource management, specified performance. **Don't test internal implementation details that may change.**
 
-## 2. Testing Principles
+### 2.2 Tests are code
 
-### 2.1. Tests validate observable behavior
+Readable, maintainable, follow project conventions, reviewed, version-controlled.
 
-Tests should validate what the system does, not how it does it.
+### 2.3 Coverage ≠ goal
 
-Observable behavior includes:
+Effective testing > maximum coverage. Prioritize: important business logic, complex algorithms, edge cases, error/failure paths, concurrency, platform-specific behavior.
 
-- Return values.
-- Side effects on external state.
-- Exception behavior.
-- Resource management.
-- Performance characteristics (when specified).
+### 2.4 Tests must be reliable
 
-Do not test internal implementation details that may change without affecting external behavior.
+Consistent, no timing/external state dependency, not flaky, no execution order dependency, reproducible. **Unreliable tests = worse than no tests. Fix or remove.**
 
-### 2.2. Tests are code
+## 3. Frameworks
 
-Tests are part of the codebase. They must:
+### 3.1 FPCUnit
 
-- Be readable and understandable.
-- Be maintainable.
-- Follow the same naming and formatting conventions as production code.
-- Be reviewed like any other code.
-- Be version-controlled.
+Built-in framework: test case/suite organization, assertion macros, test run results, fixtures. Available in `testutils` package, standard FPC distribution.
 
-### 2.3. Test coverage is not the goal
-
-The goal is effective testing, not maximum coverage.
-
-A small set of well-designed tests that cover important scenarios is more valuable than a large set of redundant or trivial tests.
-
-Prioritize:
-
-- Important business logic.
-- Complex algorithms.
-- Edge cases and boundary conditions.
-- Error and failure paths.
-- Concurrency scenarios.
-- Platform-specific behavior.
-
-### 2.4. Tests must be reliable
-
-Unreliable tests are worse than no tests.
-
-Tests must:
-
-- Produce consistent results.
-- Not depend on timing or external state.
-- Not be flaky.
-- Not depend on execution order.
-- Be reproducible.
-
-If a test is unreliable, fix it or remove it. Do not ignore failures.
-
-## 3. Testing Frameworks
-
-### 3.1. FPCUnit
-
-FPCUnit is the built-in unit testing framework for Free Pascal.
-
-It provides:
-
-- Test case and test suite organization.
-- Assertion macros.
-- Test run results.
-- Fixtures (setup and teardown).
-
-FPCUnit is available in the `testutils` package and is included in standard FPC distributions.
-
-### 3.2. Minimal test framework
-
-For simple projects, a minimal test framework may be sufficient:
+### 3.2 Minimal Framework
 
 ```pascal
 procedure AssertEqual(Expected, Actual: Integer; const Msg: string);
 begin
-  if Expected <> Actual then
-    raise Exception.Create(Msg);
+  if Expected <> Actual then raise Exception.Create(Msg);
 end;
 ```
 
-A minimal framework is acceptable when the project requirements do not justify a full testing framework.
+Acceptable when project doesn't justify full framework.
 
-### 3.3. External testing frameworks
+### 3.3 External Frameworks
 
-External testing frameworks may be used when:
-
-- FPCUnit does not support required features.
-- Integration with external CI/CD is required.
-- The project already uses a specific framework.
+When FPCUnit lacks features, CI/CD integration needed, or project already uses specific framework.
 
 ## 4. Test Categories
 
-### 4.1. Unit tests
+### 4.1 Unit Tests
 
-Unit tests verify the behavior of individual units, classes, or methods in isolation.
+Individual units/classes/methods in isolation. Fast, no ext deps (mock/stub), deterministic, easy to understand. Cover: normal op, boundary values, invalid input, exceptions, state transitions.
 
-Characteristics:
+### 4.2 Integration Tests
 
-- Fast execution.
-- No external dependencies (mock or stub them).
-- Deterministic results.
-- Easy to understand.
+Multiple components working together. May use real deps, slower, complex setup, closer to real usage. Cover: component interaction, data flow, config/init, error propagation.
 
-Unit tests should cover:
+### 4.3 Regression Tests
 
-- Normal operation.
-- Boundary values.
-- Invalid input.
-- Exception conditions.
-- State transitions.
+Previously fixed defects don't reappear. Based on specific failure scenarios, reproduce exact original conditions. **Every significant bug fix needs regression test.**
 
-### 4.2. Integration tests
+### 4.4 Performance Tests
 
-Integration tests verify that multiple components work together correctly.
-
-Characteristics:
-
-- May use real dependencies.
-- Slower than unit tests.
-- More complex setup.
-- Closer to real usage.
-
-Integration tests should cover:
-
-- Component interaction.
-- Data flow between modules.
-- Configuration and initialization.
-- Error propagation.
-
-### 4.3. Regression tests
-
-Regression tests verify that previously fixed defects do not reappear.
-
-Characteristics:
-
-- Based on specific failure scenarios.
-- Reproduce the exact conditions of the original defect.
-- Should fail if the defect reappears.
-
-Every significant bug fix should have a corresponding regression test.
-
-### 4.4. Performance tests
-
-Performance tests verify that performance characteristics meet requirements.
-
-Characteristics:
-
-- Measure specific metrics (time, memory, throughput).
-- Compare against baselines.
-- May have acceptable variance.
-
-Performance tests are optional but recommended for performance-critical code.
+Verify performance characteristics meet requirements. Measure specific metrics, compare baselines, may have acceptable variance. Optional but recommended for perf-critical code.
 
 ## 5. Test Design
 
-### 5.1. Test structure
+### 5.1 Structure
 
-Each test should follow a clear structure:
-
-1. **Arrange** — set up the test state and dependencies.
-2. **Act** — execute the code under test.
-3. **Assert** — verify the expected behavior.
-
-Example:
+Arrange → Act → Assert.
 
 ```pascal
 procedure TMyTest.TestPositiveCase;
 var
   Obj: TMyClass;
 begin
-  // Arrange.
   Obj := TMyClass.Create;
   try
     Obj.Initialize;
-
-    // Act.
     Obj.Process;
-
-    // Assert.
     AssertEqual(ExpectedValue, Obj.Result, 'Result should match expected');
   finally
     Obj.Free;
@@ -205,160 +85,67 @@ begin
 end;
 ```
 
-### 5.2. Test naming
+### 5.2 Naming
 
-Test names should describe the scenario being tested:
+Descriptive: `TestPositiveCase`, `TestInvalidInputRaisesException`, `TestEmptyCollectionReturnsFalse`, `TestConcurrentAccessIsThreadSafe`. Understand scenario from name alone.
 
-- `TestPositiveCase`
-- `TestInvalidInputRaisesException`
-- `TestEmptyCollectionReturnsFalse`
-- `TestConcurrentAccessIsThreadSafe`
+### 5.3 Isolation
 
-Test names should be descriptive enough to understand the scenario from the name alone.
+Independent tests: no shared state, no execution order dependency, each sets up own state, each cleans up. Shared state = hard-to-diagnose failures.
 
-### 5.3. Test isolation
+### 5.4 Test Data
 
-Each test must be independent:
+Minimal, representative (normal/boundary/edge), deterministic (fixed data, not random unless testing randomness), isolated (no production data).
 
-- Do not share state between tests.
-- Do not depend on test execution order.
-- Each test must set up its own state.
-- Each test must clean up after itself.
+### 5.5 Mocking
 
-Shared state between tests makes failures difficult to diagnose.
+External deps mocked/stubbed: filesystem → in-memory streams, network → stubs, DB → in-memory/stubs, time → injectable sources. **Test your code's interaction, not external deps through real interfaces.**
 
-### 5.4. Test data
+## 6. Assertions
 
-Test data should be:
-
-- Minimal — use the smallest data that exercises the scenario.
-- Representative — cover normal, boundary, and edge cases.
-- Deterministic — use fixed data, not random data (unless testing randomness).
-- Isolated — do not use production data in tests.
-
-### 5.5. Mocking and stubbing
-
-External dependencies should be mocked or stubbed:
-
-- File system — use in-memory streams.
-- Network — use stubs.
-- Database — use in-memory databases or stubs.
-- Time — use injectable time sources.
-
-Do not test external dependencies through their real interfaces. Test your code's interaction with them.
-
-## 6. Assertion Practices
-
-### 6.1. Meaningful assertions
-
-Assertions should:
-
-- Verify specific expected behavior.
-- Include descriptive error messages.
-- Test one thing per assertion when possible.
-
-### 6.2. Assertion categories
+Verify specific behavior, descriptive error messages, one thing per assertion when possible.
 
 | Category | Purpose |
 |---|---|
-| Value equality | Verify return values and state |
-| Null / nil checks | Verify object and pointer state |
-| Exception checking | Verify expected exceptions |
-| Collection checks | Verify collection contents and size |
-| State checks | Verify object state transitions |
-| Performance checks | Verify performance characteristics |
+| Value equality | Return values and state |
+| Null/nil checks | Object and pointer state |
+| Exception checking | Expected exceptions |
+| Collection checks | Contents and size |
+| State checks | State transitions |
+| Performance checks | Performance characteristics |
 
-### 6.3. Avoid trivial assertions
+**Avoid trivial assertions:** don't test getters returning set values (unless non-trivial logic), framework behavior, compiler behavior. Test your code, not language/framework.
 
-Do not write tests that assert obvious implementation details:
+## 7. Checklist
 
-- Do not test that a getter returns the value that was set (unless the getter has non-trivial logic).
-- Do not test framework behavior.
-- Do not test compiler behavior.
+**Unit tests:** normal op, boundary values, invalid input, exceptions, resource cleanup, independent/isolated, deterministic, descriptive names.
 
-Test your code's behavior, not the language or framework.
+**Integration tests:** component interaction, data flow, error propagation, init/shutdown.
 
-## 7. Testing Checklist
+**Regression tests:** every significant bug fix has regression test reproducing original conditions.
 
-### Unit tests
+**Performance tests:** measure specific metrics, compare baselines, acceptable variance.
 
-- [ ] Tests cover normal operation.
-- [ ] Tests cover boundary values.
-- [ ] Tests cover invalid input.
-- [ ] Tests cover exception conditions.
-- [ ] Tests cover resource cleanup.
-- [ ] Tests are independent and isolated.
-- [ ] Tests are deterministic.
-- [ ] Tests have descriptive names.
+## 8. Execution
 
-### Integration tests
+### 8.1 Build
 
-- [ ] Tests cover component interaction.
-- [ ] Tests cover data flow.
-- [ ] Tests cover error propagation.
-- [ ] Tests cover initialization and shutdown.
+Separate target: separate project/package, separate output dir, separate compiler options if needed.
 
-### Regression tests
+### 8.2 Order
 
-- [ ] Every significant bug fix has a regression test.
-- [ ] Regression tests reproduce the original failure conditions.
+Executable in any order. Specific order = shared state = redesign needed.
 
-### Performance tests
+### 8.3 CI
 
-- [ ] Performance tests measure specific metrics.
-- [ ] Performance tests compare against baselines.
-- [ ] Performance test variance is acceptable.
+Run on every build, fail on test failure, report results, track coverage over time.
 
-## 8. Test Execution
+## 9. Testing in Engineering Tasks
 
-### 8.1. Build configuration
+Integrated into every task: bug investigation → regression tests, code review → validate correctness, feature development → validate new functionality, refactoring → verify behavior preservation, performance analysis → verify optimization. **Testing not separate phase — integrated into engineering process.**
 
-Tests should be buildable as a separate target:
+## 10. Final Standard
 
-- Separate project or package for tests.
-- Separate output directory.
-- Separate compiler options if needed.
+Testing adequate when: (1) important scenarios covered, (2) reliable/deterministic, (3) maintainable/readable, (4) support safe refactoring, (5) regression tests cover fixed defects, (6) performance validated where required.
 
-### 8.2. Test execution order
-
-Tests should be executable in any order.
-
-Do not rely on a specific execution order.
-
-If tests must be executed in a specific order, they share state and should be redesigned.
-
-### 8.3. Continuous integration
-
-Tests should be integrated into the build and deployment process:
-
-- Run on every build.
-- Fail the build on test failure.
-- Report test results.
-- Track test coverage over time.
-
-## 9. Testing and Verification in Engineering Tasks
-
-Testing is part of every engineering task defined in this skill:
-
-- **Bug investigation** — regression tests prevent recurrence.
-- **Code review** — tests validate correctness.
-- **Feature development** — tests validate the new functionality.
-- **Refactoring** — tests verify behavior preservation.
-- **Performance analysis** — performance tests verify optimization.
-
-Testing is not a separate phase. It is integrated into every step of the engineering process.
-
-## 10. Final Engineering Standard
-
-Testing is considered adequate when:
-
-1. Important scenarios are covered.
-2. Tests are reliable and deterministic.
-3. Tests are maintainable and readable.
-4. Tests support safe refactoring.
-5. Regression tests cover previously fixed defects.
-6. Performance characteristics are validated where required.
-
-The objective is not maximum coverage.
-
-The objective is confident, verifiable correctness.
+**Objective: confident, verifiable correctness — not maximum coverage.**

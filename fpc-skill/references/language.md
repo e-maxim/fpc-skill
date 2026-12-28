@@ -1,230 +1,94 @@
 # Object Pascal Language Reference for FPC
 
-**Version:** 1.0
-**Scope:** Free Pascal, Object Pascal, language semantics, type system, compiler modes, version-dependent features.
+**Version:** 1.0 | **Scope:** Free Pascal semantics, type system, compiler modes, version-dependent features.
 
 ## 1. Purpose
 
-This document defines engineering guidelines for writing and analyzing Object Pascal code using Free Pascal.
+Engineering guidelines for writing and analyzing Object Pascal code using Free Pascal. Distinguishes: standard Object Pascal, Delphi-compatible features, FPC-specific extensions, version-dependent behavior, compiler mode-dependent behavior.
 
-It focuses on language semantics, type system behavior, compiler-specific features and constructs that require particular attention in production software.
+**Never assume Delphi familiarity guarantees FPC compatibility.**
 
-The agent must distinguish:
-- Standard Object Pascal concepts.
-- Delphi-compatible language features.
-- FPC-specific extensions.
-- Version-dependent compiler behavior.
-- Compiler mode-dependent behavior.
+## 2. Compiler Modes
 
-Never assume that familiarity with Delphi guarantees compatibility with Free Pascal.
+Identify active mode before analyzing constructs.
 
-## 2. Compiler Modes and Language Compatibility
+Common modes: `objfpc`, `delphi`, `fpc`, `tp`, `macpas`. `objfpc` is common in Lazarus.
 
-Before analyzing language constructs, identify the active compiler mode.
-
-Common modes:
-
-- `objfpc`
-- `delphi`
-- `fpc`
-- `tp`
-- `macpas`
-
-The `objfpc` mode is commonly used in Lazarus applications.
-
-The mode can affect:
-- Generic syntax.
-- Class and record declarations.
-- Operator overloading.
-- Properties.
-- String behavior.
-- Scope and visibility.
-- Language extensions.
-
-Use explicit mode directives when appropriate.
-
-Example:
+Mode affects: generic syntax, class/record declarations, operator overloading, properties, string behavior, scope, extensions.
 
 ```pascal
 {$mode objfpc}{$H+}
 ```
 
-Do not change the compiler mode of an existing project without understanding the consequences for the entire codebase.
-
-When using advanced language features, verify their availability in the minimum supported FPC version.
+Don't change compiler mode of existing project without understanding consequences. Verify features against minimum supported FPC version.
 
 ## 3. Type System
 
 ### 3.1 Fundamental types
 
-Understand the differences between:
+Differences to track: integer types, floating-point, boolean, character, enumerations, subranges, sets, pointers, procedural types, managed types.
 
-- Integer types.
-- Floating-point types.
-- Boolean types.
-- Character types.
-- Enumerations.
-- Subranges.
-- Sets.
-- Pointers.
-- Procedural types.
-- Managed types.
+**Never assume type size across architectures.** Verify size, alignment, signedness, packing, calling convention, record layout for binary compatibility.
 
-Never assume that a type has the same size on every target architecture.
+Use explicit-width types for external contracts: `Int8/16/32/64`, `UInt8/16/32/64`, `Single/Double/Extended`.
 
-When binary compatibility matters, verify:
-- Size.
-- Alignment.
-- Signedness.
-- Packing.
-- Calling convention.
-- Record layout.
+**Don't use native-sized integers for serialized formats** unless format explicitly requires platform-dependent sizes.
 
-Use explicit-width types when data representation is part of an external contract.
-
-Examples:
-
-- `Int8`, `Int16`, `Int32`, `Int64`.
-- `UInt8`, `UInt16`, `UInt32`, `UInt64`.
-- `Single`, `Double`, `Extended`.
-
-Do not use native-sized integer types for serialized formats or external binary structures unless the format explicitly requires platform-dependent sizes.
-
-### 3.2 Type aliases and distinct types
-
-Distinguish between aliases and newly declared types.
+### 3.2 Aliases vs Distinct Types
 
 ```pascal
 type
-  TMyInteger = Integer;
-  TMyIndex = type Integer;
+  TMyInteger = Integer;          // alias — same type identity
+  TMyIndex = type Integer;       // distinct — separate type identity
 ```
 
-An alias reuses the original type identity, whereas a distinct type introduces a separate type identity.
+Use distinct types for stronger type safety.
 
-Use distinct types when stronger type safety is useful.
+### 3.3 Type Conversions
 
-### 3.3 Type conversions
+Consider: implicit/explicit casts, range checking, overflow, signed/unsigned conversions, floating-point precision, string encoding.
 
-Consider:
-- Implicit conversions.
-- Explicit casts.
-- Range checking.
-- Overflow.
-- Signed and unsigned conversions.
-- Floating-point precision.
-- String encoding conversions.
+Don't assume successful conversion preserves value. Use explicit validation for external/out-of-range values.
 
-Do not assume that a successful type conversion preserves the original value.
+### 3.4 Enumerations and Sets
 
-Use explicit validation when converting external input or potentially out-of-range values.
-
-### 3.4 Enumerations and sets
-
-Enumerations are useful for representing finite state spaces.
-
-Sets are appropriate for compact collections of ordinal values.
-
-Consider:
-- Enumeration storage size.
-- Set base type restrictions.
-- Set operation semantics.
-- Serialization requirements.
-
-Do not assume that the in-memory representation of an enumeration is a stable external format.
+For finite state spaces (enums) and compact ordinal collections (sets). Consider storage size, base type restrictions, operation semantics, serialization. Don't assume stable external representation for enums.
 
 ## 4. Records
 
-Records are value types with potentially complex behavior.
-
-They can contain:
-- Fields.
-- Methods.
-- Properties.
-- Class methods.
-- Class operators.
-- Advanced record features.
-
-Example:
+Value types with fields, methods, properties, class methods, class operators, advanced record features.
 
 ```pascal
 type
   TOffset = record
-    X: Integer;
-    Y: Integer;
-
+    X, Y: Integer;
     class operator +(const A, B: TOffset): TOffset;
   end;
 ```
 
-### 4.1 Value semantics
+### 4.1 Value Semantics
 
-Record assignment generally copies the record value.
+Record assignment copies the value. **Records with managed fields** (AnsiString, UnicodeString, dynamic arrays, interfaces, Variants, nested managed records) require special handling — not a simple byte-for-byte copy.
 
-However, records containing managed fields require additional consideration.
+### 4.2 Advanced Records
 
-Examples include:
-- AnsiString.
-- UnicodeString.
-- Dynamic arrays.
-- Interfaces.
-- Variants.
-- Nested managed records.
+Verify: supported language mode, compiler version, operator syntax, init/final behavior, managed field handling.
 
-Do not treat every record assignment as a simple byte-for-byte copy.
+### 4.3 Operator Overloading
 
-### 4.2 Advanced records
+Use for natural operations: arithmetic, comparisons, coordinates/vectors, math structures. Avoid excessive overloading. Preserve intuitive semantics.
 
-When using advanced records, verify:
-- Supported language mode.
-- Compiler version.
-- Operator syntax.
-- Initialization and finalization behavior.
-- Managed field handling.
+### 4.4 Record Layout
 
-### 4.3 Operator overloading
-
-Use overloaded operators when they express natural operations on the type.
-
-Examples:
-- Arithmetic operations.
-- Comparisons.
-- Coordinate and vector operations.
-- Mathematical structures.
-
-Avoid excessive operator overloading that makes expressions difficult to understand.
-
-Operators should preserve intuitive semantics.
-
-### 4.4 Record layout
-
-For external binary structures, investigate:
-- `packed record`.
-- Alignment directives.
-- Field sizes.
-- Platform ABI.
-- Endianness.
-- Compiler-specific layout rules.
-
-Do not assume that an ordinary record has a fixed binary layout across platforms.
+For external binary structures: `packed record`, alignment, field sizes, platform ABI, endianness, compiler-specific rules. **Don't assume ordinary record has fixed layout across platforms.**
 
 ## 5. Classes and Object Lifetime
 
-Classes are reference-based object types.
+Reference-based object types. Variable contains reference, not value.
 
-A variable of class type contains an object reference, not the complete object value.
+### 5.1 Construction/Destruction
 
-### 5.1 Construction and destruction
-
-Understand:
-- Constructor execution.
-- Inherited constructor calls.
-- Partial construction failures.
-- Destructor execution.
-- Ownership relationships.
-- Exception safety.
-
-Typical resource management:
+Understand: constructor execution, inherited calls, partial construction failures, destructor execution, ownership, exception safety.
 
 ```pascal
 Obj := TMyObject.Create;
@@ -235,328 +99,118 @@ finally
 end;
 ```
 
-Do not assume that a constructor failure automatically cleans up resources acquired by unrelated external objects or native APIs.
+Don't assume constructor failure auto-cleans external resources/native APIs.
 
 ### 5.2 Ownership
 
-Every object should have a clearly defined ownership model.
-
-Common models:
-- Exclusive ownership.
-- Parent-owned components.
-- Shared non-owning references.
-- Interface reference counting.
-- Explicit ownership transfer.
-
-Avoid ambiguous ownership.
-
-Do not allow multiple owners to independently destroy the same object.
+Every object needs defined ownership model: exclusive, parent-owned, shared non-owning, interface reference counting, explicit transfer. **Avoid ambiguous ownership.**
 
 ### 5.3 Inheritance
 
-Use inheritance when a genuine substitutable relationship exists.
-
-Consider:
-- Virtual methods.
-- Dynamic methods.
-- Abstract methods.
-- Method overriding.
-- Visibility.
-- Constructor behavior.
-- Destruction order.
-
-Prefer composition when inheritance creates unnecessary coupling.
+Use for genuine substitutable relationships. Consider: virtual/dynamic/abstract methods, overriding, visibility, constructor behavior, destruction order. Prefer composition for unnecessary coupling.
 
 ### 5.4 Properties
 
-Properties provide controlled access to fields or methods.
-
-Consider:
-- Read and write accessors.
-- Published properties.
-- RTTI visibility.
-- Default values.
-- Stored directives.
-- Indexed properties.
-- Property editor integration in Lazarus.
-
-Do not assume that a published property necessarily has a writable setter.
-
-A property may expose read-only behavior.
+Consider: read/write accessors, published properties, RTTI visibility, defaults, stored directives, indexed properties, property editors. **Don't assume published property is writable.**
 
 ## 6. Interfaces
 
-Interfaces define contracts between objects.
+Define contracts. Consider: identity, reference counting, QueryInterface, AddRef/Release, COM-style, CORBA-style.
 
-Important considerations:
-
-- Interface identity.
-- Reference counting.
-- QueryInterface.
-- AddRef and Release.
-- COM-style interfaces.
-- CORBA-style interfaces.
-
-FPC supports different interface models.
-
-Do not assume that every interface automatically manages object lifetime.
-
-Before using interfaces, establish:
-- Which interface model is active.
-- Whether reference counting is implemented.
-- Who owns the implementing object.
-- How interface references are released.
-- Whether cycles are possible.
-
-Never mix ownership assumptions from different interface models.
+**FPC supports different interface models.** Don't assume every interface auto-manages lifetime. Establish: active model, reference counting, object ownership, release mechanism, cycle possibility. **Never mix ownership models.**
 
 ## 7. Generics
 
-FPC supports generic types and routines.
-
-Example in `objfpc` mode:
-
 ```pascal
+{$mode objfpc}
 type
   generic TContainer<T> = class
-  private
-    FValue: T;
-  public
-    property Value: T read FValue write FValue;
+  private FValue: T;
+  public property Value: T read FValue write FValue;
   end;
 
 var
   Container: specialize TContainer<Integer>;
 ```
 
-In Delphi mode, generic syntax differs.
+Delphi mode syntax differs. Consider: specialization, type constraints, nested generics, generic methods, managed type parameters, compiler version limits, code size costs. **Don't assume all Delphi generic features work identically in FPC.** Verify with compilation test.
 
-When using generics, consider:
+## 8. Strings and Encoding
 
-- Specialization.
-- Type constraints.
-- Nested generic types.
-- Generic methods.
-- Managed type parameters.
-- Compiler version limitations.
-- Code size and specialization costs.
+**Critical for cross-platform.** Distinguish: `ShortString`, `AnsiString`, `RawByteString`, `UnicodeString`, `WideString`, `UTF8String`, `PChar`, `PWideChar`.
 
-Do not assume that all Delphi generic features are supported identically in FPC.
+### 8.1 Semantics
 
-Verify complicated generic constructs with a minimal compilation test.
+Consider: reference counting, copy-on-write, code pages, implicit conversions, encoding, null termination, lifetime.
 
-## 8. Strings and Character Encoding
-
-String handling is particularly important in cross-platform applications.
-
-Distinguish between:
-
-- `ShortString`.
-- `AnsiString`.
-- `RawByteString`.
-- `UnicodeString`.
-- `WideString`.
-- `UTF8String`.
-- `PChar`.
-- `PWideChar`.
-
-### 8.1 String semantics
-
-Consider:
-- Reference counting.
-- Copy-on-write.
-- Code pages.
-- Implicit conversions.
-- Character encoding.
-- Null termination.
-- String lifetime.
-
-Do not assume that `string` always means UnicodeString.
-
-Its meaning depends on compiler configuration and directives.
+**`string` doesn't always mean UnicodeString.** Meaning depends on compiler config and directives.
 
 ### 8.2 Encoding
 
-For external data, explicitly define the encoding contract.
+For external data, define encoding explicitly. UTF-8 preferred for modern cross-platform.
 
-UTF-8 is generally preferable for modern cross-platform text interfaces.
+**UTF-8 caveats:** byte length ≠ character count ≠ grapheme count. `Length` on UTF-8 is byte count, not character count.
 
-However:
-- A string containing UTF-8 bytes is not necessarily a UnicodeString.
-- Byte length is not character count.
-- Character count is not grapheme count.
-- PChar conversion can introduce lifetime and encoding issues.
+### 8.3 Conversions
 
-Do not use `Length` as a universal measure of displayed character count.
-
-### 8.3 String conversions
-
-Avoid unnecessary implicit conversions between different string types.
-
-For performance-sensitive code, consider:
-- Temporary allocations.
-- Reference count changes.
-- Encoding conversions.
-- Buffer copying.
-
-Use explicit conversion routines when encoding requirements must be unambiguous.
+Avoid unnecessary implicit conversions. For performance-sensitive code: consider temporary allocations, ref count changes, encoding conversions, buffer copying. Use explicit conversion routines.
 
 ## 9. Variants
 
-Variants support dynamically typed values.
+Dynamically typed values. States: Empty, Null, assigned, unassigned, specialized representations.
 
-Important Variant states include:
+**Don't confuse** `VarIsEmpty`, `VarIsNull`, `VarIsClear`, `Unassigned` — different semantics.
 
-- Empty.
-- Null.
-- Assigned values.
-- Unassigned values.
-- Variant types with specialized representations.
+Prefer explicit names like `HasValue` or `IsEmptyOrNull`. Inspect actual FPC Variant implementation and test all states.
 
-Do not confuse `VarIsEmpty`, `VarIsNull`, `VarIsClear` and comparisons with `Unassigned`.
+## 10. Pointers and Low-Level
 
-These operations have different semantics.
+Direct memory access, strict ownership/lifetime discipline. Consider: allocation/deallocation, arithmetic, alignment, bounds, aliasing, buffer lifetime, managed types, external ownership.
 
-When designing Variant helper methods, clearly distinguish:
-- Whether a Variant has an assigned value.
-- Whether it represents Empty or Null.
-- Whether it can be converted to a requested type.
-
-Avoid method names such as `IsAssigned` unless the method precisely matches the expected semantics.
-
-Prefer explicit names such as `HasValue` or `IsEmptyOrNull` when their definitions are unambiguous.
-
-When implementing Variant helpers, inspect the actual FPC Variant implementation and test all relevant states.
-
-## 10. Pointers and Low-Level Operations
-
-Pointers provide direct memory access and require strict ownership and lifetime discipline.
-
-Consider:
-- Allocation and deallocation.
-- Pointer arithmetic.
-- Alignment.
-- Bounds.
-- Aliasing.
-- Buffer lifetime.
-- Managed types.
-- External memory ownership.
-
-Low-level operations such as `Move`, `FillChar`, pointer casts and direct memory access require special care.
-
-Never blindly use `Move` or `FillChar` on records containing managed fields.
-
-Such operations can bypass reference counting and initialization/finalization requirements.
-
-Use ordinary assignment for managed values unless a carefully verified low-level implementation is necessary.
+**NEVER** blindly use `Move`/`FillChar` on records with managed fields — bypasses ref counting and init/final.
 
 ## 11. Procedural Types and Callbacks
 
-Procedural types are useful for callbacks and event-driven designs.
+Distinguish: global procedure pointers, method pointers (`procedure of object`), nested procedure variables, anonymous methods/closures.
 
-Distinguish between:
-- Global procedure pointers.
-- Method pointers (`procedure of object`).
-- Nested procedure variables.
-- Anonymous methods or closure-like constructs where supported.
+Method pointer = code address + object instance. **Don't retain callback beyond object lifetime.** Establish synchronization for cross-thread callbacks.
 
-For method pointers, understand that the reference contains both the code address and the associated object instance.
+## 12. RTTI
 
-Do not retain a callback referencing an object beyond that object's lifetime.
+Runtime inspection via `TypeInfo`, `PTypeInfo`, `TypInfo`, Published properties.
 
-When using callbacks across threads, establish synchronization and ownership rules.
-
-## 12. RTTI and Type Information
-
-RTTI allows runtime inspection of types and members.
-
-Consider:
-- `TypeInfo`.
-- `PTypeInfo`.
-- `TypInfo`.
-- Published properties.
-- Property editors.
-- Runtime type inspection.
-- Type registration.
-
-Do not assume that all public members are available through RTTI.
-
-Published properties and ordinary public properties have different reflection characteristics.
-
-When using RTTI:
-- Verify the relevant type information is generated.
-- Check supported property kinds.
-- Validate type conversions.
-- Handle unsupported property types.
-- Consider compiler-version differences.
-
-For Lazarus design-time integration, distinguish compiler RTTI from IDE registration and property editor infrastructure.
+**Not all public members available through RTTI.** Published vs public have different reflection characteristics. Verify type info generation, property kinds, type conversions, compiler-version differences.
 
 ## 13. Exceptions and Initialization
 
-Object Pascal provides structured exception handling.
+Use `try..finally` for cleanup, `try..except` for handling. **Don't suppress without recovery strategy.**
 
-Use:
-- `try..finally` for cleanup.
-- `try..except` for exception handling.
-
-Do not suppress exceptions without a clear recovery strategy.
-
-Consider initialization and finalization of:
-- Global variables.
-- Managed types.
-- Units.
-- Resources.
-- External libraries.
-
-Unit initialization order and finalization order matter when units depend on one another.
-
-Avoid complex initialization dependencies between units.
+Unit init/final order matters for dependencies. Avoid complex init dependencies between units.
 
 ## 14. Compiler Directives
 
-Compiler directives can alter language semantics and generated code.
+Categories: language mode, string mode, range/overflow checking, alignment, packing, optimization, inlining, conditional compilation, calling conventions.
 
-Common categories:
-- Language mode.
-- String mode.
-- Range and overflow checking.
-- Alignment.
-- Packing.
-- Optimization.
-- Inlining.
-- Conditional compilation.
-- Calling conventions.
+**Inspect directives before conclusions.** Don't introduce project-wide directives for local problems.
 
-Always inspect relevant directives before drawing conclusions about code behavior.
+## 15. Feature Verification
 
-Do not introduce project-wide directives to solve a problem that can be handled locally.
+When proposing a construct:
+1. Identify minimum FPC version.
+2. Identify active mode.
+3. Check docs.
+4. Check compiler implementation if unclear.
+5. Compile minimal example.
+6. Verify managed-type/runtime behavior.
 
-## 15. Language Feature Verification
-
-When proposing a language construct:
-
-1. Identify the minimum supported FPC version.
-2. Identify the active language mode.
-3. Check official documentation.
-4. Check compiler implementation if semantics are unclear.
-5. Compile a minimal example when practical.
-6. Verify behavior involving managed types or runtime semantics.
-
-A syntactically valid example is not sufficient proof of correct runtime behavior.
+**Syntactically valid ≠ correct runtime behavior.**
 
 ## 16. Coding Standards
 
-For detailed naming, formatting, and Pascal-specific style rules, see `references/coding-standards.md`.
-
-This language reference focuses on semantics. Style conventions are documented separately.
+For naming/formatting/style: see `references/coding-standards.md`. This reference focuses on semantics.
 
 ## 17. Final Rule
 
-The agent must reason about Object Pascal according to actual Free Pascal semantics.
+Reason about Object Pascal according to **actual Free Pascal semantics**. Never substitute Delphi/C++/C#/generic programming assumptions for verified FPC behavior. When version-dependent or unclear, investigate compiler implementation and construct focused test.
 
-Never substitute assumptions based on Delphi, C++, C# or generic programming knowledge for verified FPC behavior.
-
-When semantics are version-dependent or unclear, investigate the compiler implementation and construct a focused test.
-
-The objective is safe, predictable and maintainable Object Pascal code suitable for long-term industrial development.
+Goal: safe, predictable, maintainable Object Pascal for long-term industrial development.

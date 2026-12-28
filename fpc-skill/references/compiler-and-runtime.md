@@ -1,502 +1,151 @@
 # FPC Compiler and Runtime
 
-**Version:** 1.0
-**Scope:** Free Pascal compiler architecture, RTL/FCL, version management, platform-specific implementation, source-based investigation.
+**Version:** 1.0 | **Scope:** FPC compiler architecture, RTL/FCL, version management, platform-specific implementation, source-based investigation.
 
 ## 1. Purpose
 
-This document describes the Free Pascal compiler architecture, runtime environment, standard libraries and principles for investigating their implementation.
+Guidelines for FPC compiler architecture, runtime environment, standard libraries, and investigating their implementation.
 
-Its purpose is to help an engineering agent make technically correct decisions based on the actual compiler version, target platform and runtime implementation.
-
-The agent must distinguish:
-- Language features.
-- Compiler implementation.
-- Runtime library behavior.
-- Standard package behavior.
-- Platform-specific implementations.
-- Third-party library behavior.
-
-Never treat these layers as interchangeable.
+Distinguish: language features, compiler implementation, runtime library behavior, standard package behavior, platform-specific implementation, third-party libraries. **Never treat these layers as interchangeable.**
 
 ## 2. FPC Architecture
 
-Free Pascal consists of several major subsystems.
-
 ### 2.1 Compiler
 
-The compiler is responsible for:
+Parsing, semantic analysis, type checking, generic specialization, code generation, target-specific code gen, object file generation, linking integration. Version determines features, directives, optimizations, target capabilities.
 
-- Parsing Pascal source code.
-- Semantic analysis and type checking.
-- Generic specialization.
-- Code generation.
-- Target-specific code generation.
-- Object file generation.
-- Linking integration.
+### 2.2 RTL
 
-The compiler version determines which language features, compiler directives, optimizations and target capabilities are available.
+System init/final, memory management, strings/dynamic arrays, exceptions, file/stream ops, OS abstractions, basic threading, fundamental types. **Behavior depends on target OS, CPU, compiler config.**
 
-### 2.2 Runtime Library (RTL)
+### 2.3 FCL
 
-RTL provides fundamental runtime functionality:
+Higher-level on RTL: containers/collections, XML, DB abstractions, networking, compression, streams, component utilities. **Not all FCL units available on every target; not all packages in every installation.**
 
-- System initialization and finalization.
-- Memory management.
-- Strings and dynamic arrays.
-- Exceptions.
-- File and stream operations.
-- Operating system abstractions.
-- Basic threading support.
-- Fundamental data types and utilities.
+### 2.4 Additional Packages & Lazarus
 
-RTL behavior may depend on the target operating system, CPU architecture and compiler configuration.
-
-### 2.3 Free Component Library (FCL)
-
-FCL provides higher-level functionality built on top of RTL.
-
-Examples include:
-- Containers and collections.
-- XML processing.
-- Database abstractions.
-- Networking.
-- Compression.
-- Additional stream implementations.
-- Component-oriented utility classes.
-
-Do not assume that every FCL unit is available on every target or that all packages are included in every compiler installation.
-
-### 2.4 Additional packages
-
-FPC distribution includes additional packages and platform-specific bindings.
-
-Their availability, dependencies and implementation details must be checked independently.
-
-### 2.5 Lazarus
-
-Lazarus is a separate development environment built around FPC.
-
-Its components include:
-- Lazarus IDE.
-- LCL.
-- WidgetSets.
-- Component packages.
-- Design-time infrastructure.
-- Build tools and IDE integration.
-
-Do not attribute Lazarus or LCL behavior directly to the compiler or RTL.
+Additional packages: check availability/dependencies independently. Lazarus = separate IDE: LCL, WidgetSets, components, design-time, build tools. **Don't attribute Lazarus/LCL behavior to compiler/RTL.**
 
 ## 3. Version Management
 
-### 3.1 Version identification
+### 3.1 Identification
 
-Before investigating version-dependent behavior, identify:
-
-- FPC version.
-- Compiler executable.
-- Target CPU.
-- Target operating system.
-- Compiler mode.
-- Relevant conditional defines.
-- Optimization and code-generation options.
-- RTL/FCL version.
-- Third-party package versions.
-
-Useful compiler information commands include:
+Before version-dependent investigation: FPC version, compiler executable, target CPU/OS, compiler mode, conditional defines, optimization/code-gen options, RTL/FCL version, third-party packages.
 
 ```bash
-fpc -iV
-fpc -iTP
-fpc -iTO
+fpc -iV       # version
+fpc -iTP      # target platform
+fpc -iTO      # target OS
 ```
 
-Use the compiler's help and documentation to identify additional information switches.
+**Don't assume PATH compiler = Lazarus/CI compiler.**
 
-Do not assume that the compiler found in PATH is the compiler actually used by Lazarus or CI.
+### 3.2 Release Branches
 
-### 3.2 Release branches
+Distinguish: official releases, stable fixes branches, development branches, snapshots, locally patched builds. **Fixes branch may have changes not in latest release. Similar version numbers ≠ identical code.**
 
-Distinguish between:
+### 3.3 Compatibility
 
-- Official release versions.
-- Stable fixes branches.
-- Development branches.
-- Development snapshots.
-- Locally patched compiler builds.
+When proposing solution: (1) min supported FPC version, (2) feature exists?, (3) RTL/FCL API exists?, (4) implementation differs between versions?, (5) target restrictions?, (6) conditional compilation needed? **Don't use newer API just because docs say so.**
 
-A fixes branch can contain changes not present in the latest published release.
+### 3.4 Regression Investigation
 
-Never assume that two compilers with similar version numbers contain identical code.
-
-### 3.3 Version compatibility
-
-When proposing a solution:
-
-1. Identify the minimum supported FPC version.
-2. Check whether the required language feature exists.
-3. Check whether the required RTL/FCL API exists.
-4. Check whether its implementation differs between versions.
-5. Check target-specific restrictions.
-6. Consider conditional compilation if necessary.
-
-Do not use a newer API merely because it exists in the latest documentation.
-
-When compatibility is uncertain, verify it against the corresponding source branch.
-
-### 3.4 Version comparison
-
-For regression investigations, compare:
-
-- Compiler source.
-- RTL implementation.
-- Relevant package implementation.
-- Compiler changelog.
-- Fixes branch commits.
-- Regression tests.
-
-A source-level comparison is preferable to inferring behavior from release numbers.
+Compare: compiler source, RTL impl, package impl, changelog, fixes commits, regression tests. **Source comparison > inferring from release numbers.**
 
 ## 4. Compiler Configuration
 
-Compiler behavior is affected by more than source code.
+More than source code affects behavior. Layers: command-line options, `fpc.cfg`, source directives, unit directives, conditional symbols, target defaults, build-system config. Inspect effective invocation on unexpected builds.
 
-Consider the following configuration layers:
+### 4.1 Language Modes
 
-- Command-line options.
-- Compiler configuration files (`fpc.cfg`).
-- Source-level compiler directives.
-- Unit-specific directives.
-- Conditional compilation symbols.
-- Target-specific defaults.
-- Build-system configuration.
+`fpc`, `objfpc`, `delphi`, `tp`. Affects: syntax, compatibility, constructs. **Identical source ≠ identical semantics in different modes.** Check mode switches, string/char semantics, class/record features, operator overloading, generics, scope/visibility.
 
-When a build behaves unexpectedly, inspect the effective compiler invocation and configuration.
+### 4.2 Conditional Compilation
 
-### 4.1 Language modes
-
-FPC supports different language modes, including:
-
-- `fpc`
-- `objfpc`
-- `delphi`
-- `tp`
-
-Language mode affects syntax, compatibility rules and available language constructs.
-
-Do not assume that identical source code has identical semantics in different modes.
-
-Check:
-- Mode switches.
-- Mode-specific directives.
-- String and character semantics.
-- Class and record features.
-- Operator overloading.
-- Generic syntax.
-- Scope and visibility rules.
-
-### 4.2 Conditional compilation
-
-Pay attention to:
-
-- `{$IFDEF}`
-- `{$IFNDEF}`
-- `{$IF}`
-- `{$ELSE}`
-- `{$ENDIF}`
-- Target-specific predefined symbols.
-- Project-defined symbols.
-
-When investigating platform-dependent behavior, follow the actual active compilation path.
-
-Never analyze inactive conditional code as if it were compiled.
+`{$IFDEF}`, `{$IFNDEF}`, `{$IF}`, `{$ELSE}`, `{$ENDIF}`, target symbols, project symbols. **Follow actual active path. Never analyze inactive conditional code.**
 
 ### 4.3 Optimization
 
-Compiler optimization options can affect generated code and performance.
-
-When investigating optimization-related issues:
-
-- Record the exact compiler options.
-- Check whether optimization is enabled.
-- Consider inlining.
-- Consider range and overflow checks.
-- Consider stack checking.
-- Compare debug and release builds.
-- Inspect generated assembly when necessary.
-
-Do not attribute every optimization-related behavioral difference to a compiler bug.
+Record compiler options, check optimization enabled, consider inlining, range/overflow checks, stack checking, debug vs release, inspect assembly when needed. **Not every optimization difference = compiler bug.**
 
 ## 5. Units and Binary Compatibility
 
-FPC uses compiled units.
+Compiled units: `.pas/.pp/.inc` (source), `.ppu` (unit info), `.o` (object), executables/shared libs.
 
-Important artifacts include:
+### 5.1 PPU Files
 
-- `.pas`, `.pp`, `.inc` — source files.
-- `.ppu` — compiled unit information.
-- `.o` — object files.
-- Executables and shared libraries.
+PPU = compiler-readable unit info. Compatibility depends on compiler/compilation config. **Don't assume PPU from another FPC version is safe.**
 
-### 5.1 PPU files
+### 5.2 Unit Consistency
 
-A PPU file contains compiler-readable information about a compiled unit.
+Strange compile/link errors: check unit search path, duplicate names, stale PPU, PPU/object build mismatch, target CPU/OS match, package dependency consistency. Clean rebuild when needed. **First identify inconsistency, don't just delete compiled files.**
 
-Its compatibility depends on compiler and compilation configuration.
+### 5.3 Conditional Interfaces
 
-Do not assume that a PPU compiled by another FPC version can be reused safely.
-
-### 5.2 Unit consistency
-
-When diagnosing strange compilation or linking errors, verify:
-
-- The actual unit search path.
-- Whether duplicate unit names exist.
-- Whether stale PPU files are present.
-- Whether PPU and object files belong to the same build.
-- Whether target CPU and OS match.
-- Whether package dependencies are consistent.
-
-If necessary, perform a clean rebuild.
-
-Do not treat deleting all compiled files as the first or only diagnostic step. First identify the inconsistency.
-
-### 5.3 Conditional unit interfaces
-
-A unit may expose different declarations depending on compilation symbols.
-
-Consequently, two builds of the same source may have different effective interfaces.
-
-Consider this when diagnosing package incompatibility and conditional compilation problems.
+Unit may expose different declarations based on compilation symbols. **Two builds of same source may have different effective interfaces.** Consider for package incompatibility.
 
 ## 6. RTL Investigation
 
-When investigating RTL behavior, follow the actual implementation.
+Follow actual implementation. Typical areas needing source verification: string allocation/ref management, dynamic array ops, Variant conversions, exception handling, memory allocation, file ops, thread sync, OS abstractions.
 
-Typical areas requiring source-level verification:
+### 6.1 Memory Management
 
-- String allocation and reference management.
-- Dynamic array operations.
-- Variant conversions.
-- Exception handling.
-- Memory allocation.
-- File operations.
-- Thread synchronization.
-- Operating system abstractions.
-
-### 6.1 Memory management
-
-Distinguish between:
-
-- Managed types.
-- Unmanaged types.
-- Reference-counted types.
-- Object instances.
-- Interface references.
-- External resources.
-
-Do not assume that all Pascal types use the same lifetime management model.
-
-When investigating memory behavior, examine:
-- Initialization.
-- Assignment.
-- Copying.
-- Finalization.
-- Reference counting.
-- Ownership transfer.
-- Exception paths.
+Distinguish: managed vs unmanaged, reference-counted, object instances, interface refs, external resources. **Different types ≠ same lifetime model.** Examine: init, assignment, copying, finalization, ref counting, ownership transfer, exception paths.
 
 ### 6.2 Exceptions
 
-Check the actual exception implementation and cleanup behavior.
-
-Consider:
-- Exception propagation.
-- Stack unwinding.
-- Nested try..finally blocks.
-- Resource cleanup.
-- Exceptions raised during destruction.
-- Platform-specific behavior.
+Check actual implementation: propagation, stack unwinding, nested try..finally, resource cleanup, exceptions during destruction, platform-specific behavior.
 
 ### 6.3 Strings and Variants
 
-String and Variant behavior must be analyzed using the exact type and compiler implementation.
-
-Pay attention to:
-- String type aliases.
-- Code page information.
-- Reference counting.
-- Copy-on-write.
-- Implicit conversions.
-- Empty and Null Variant values.
-- Variant operators and comparison rules.
-
-Do not automatically transfer Delphi-specific assumptions to FPC.
+String type aliases, code page info, ref counting, copy-on-write, implicit conversions. Variant: empty/null values, operators, comparison rules. **Don't transfer Delphi assumptions to FPC.**
 
 ## 7. FCL Investigation
 
-FCL units must be treated as independently versioned implementations within the FPC distribution.
-
-When investigating an FCL class:
-
-1. Locate its unit.
-2. Identify the class declaration.
-3. Locate the method implementation.
-4. Follow relevant inherited methods.
-5. Check initialization and finalization.
-6. Inspect platform-specific code.
-7. Review tests and examples.
-
-Do not infer internal behavior from method names or documentation descriptions alone.
+FCL units = independently versioned. When investigating FCL class: locate unit → declaration → method impl → inherited methods → init/final → platform-specific code → tests. **Don't infer from names/docs alone.**
 
 ## 8. Platform-Specific Implementation
 
-Many RTL and FCL features have platform-dependent implementations.
-
-Investigate the actual target implementation when working with:
-
-- Threading.
-- Synchronization.
-- File systems.
-- Dynamic libraries.
-- Process management.
-- Networking.
-- Memory allocation.
-- Native API bindings.
-
-Pay particular attention to Windows and Linux differences.
-
-Consider CPU architecture and ABI when examining low-level behavior.
-
-Never assume that a platform abstraction guarantees identical behavior across operating systems.
+Investigate actual target for: threading, sync, filesystems, dynamic libs, processes, networking, memory allocation, native API bindings. **Windows ≠ Linux. Consider CPU architecture and ABI. Don't assume platform abstraction guarantees identical behavior.**
 
 ## 9. Source Code Navigation
 
-The official FPC source tree should be the primary reference for implementation questions.
-
-Typical areas include:
+FPC source tree = primary reference.
 
 | Directory | Purpose |
 |---|---|
 | `compiler/` | Compiler implementation |
 | `rtl/` | Runtime library |
-| `packages/` | Additional packages and libraries |
+| `packages/` | Additional packages/libraries |
 | `packages/fcl-*` | FCL implementations |
-| `packages/*/tests/` | Package tests, where present |
+| `packages/*/tests/` | Package tests |
 
-Exact directory organization may vary between versions.
-
-### Investigation procedure
-
-When searching for a method:
-
-1. Find its declaration.
-2. Find its implementation.
-3. Identify inherited implementations.
-4. Follow relevant helper routines.
-5. Identify conditional compilation.
-6. Check platform-specific implementations.
-7. Compare versions if behavior changed.
-8. Inspect tests if available.
-
-Use source search tools to navigate the repository efficiently.
-
-Do not stop at the public declaration when the question concerns implementation behavior.
+**Investigation procedure:** declaration → implementation → inherited → helpers → conditional compilation → platform-specific → version comparison → tests. **Don't stop at public declaration for implementation questions.**
 
 ## 10. Compiler Diagnostics
 
-When analyzing compiler errors and warnings:
-
-- Preserve the complete diagnostic message.
-- Identify the source location.
-- Inspect surrounding declarations.
-- Check compiler mode.
-- Check relevant switches.
-- Consider overload resolution.
-- Consider implicit conversions.
-- Check conditional compilation.
-
-Do not immediately assume that a compiler diagnostic identifies the root cause.
-
-A reported error can be a consequence of an earlier declaration or parsing problem.
-
-When necessary, create a minimal standalone test case.
+Preserve complete diagnostic, identify source location, inspect surrounding declarations, check mode/switches, consider overload resolution/implicit conversions/conditional compilation. **Reported error may be consequence of earlier declaration.** Create minimal test case when needed.
 
 ## 11. Build and Link Investigation
 
-For compilation and linking problems, distinguish:
+Distinguish: compilation errors, unit loading errors, PPU incompatibility, object file incompatibility, linker errors, missing libs, runtime loading errors. Inspect: invocation, search paths, include paths, library paths, target arch, linker config, native deps. **Successful compile ≠ app starts on target.**
 
-- Compilation errors.
-- Unit loading errors.
-- PPU incompatibility.
-- Object file incompatibility.
-- Linker errors.
-- Missing external libraries.
-- Runtime loading errors.
+## 12. Verification
 
-Inspect:
-- Compiler invocation.
-- Unit search paths.
-- Include paths.
-- Library search paths.
-- Target architecture.
-- External linker configuration.
-- Required native dependencies.
+Strongest practical verification: (1) inspect source, (2) compile minimal example, (3) run focused test, (4) compare platforms, (5) compare versions, (6) inspect assembly. Clearly distinguish: confirmed source behavior, confirmed compiler behavior, experimental observation, reasoned assumptions, unverified hypotheses. **Never report hypothesis as confirmed characteristic.**
 
-A successful compilation does not guarantee that the application can start on the target system.
+## 13. Resources
 
-## 12. Verification Requirements
+- Docs: https://www.freepascal.org/docs/
+- Source: https://www.freepascal.org/docs/download/source/
+- Repository: https://gitlab.com/freepascal.org/fpc/source
+- FAQ: https://www.freepascal.org/docs/faq/
+- Prog Guide: https://www.freepascal.org/docs-html/prog/prog.html
+- RTL ref: https://www.freepascal.org/docs-html/rtl/
+- FCL ref: https://www.freepascal.org/docs-html/fcl/
 
-For implementation-dependent conclusions, use the strongest practical verification method:
-
-1. Inspect source code.
-2. Compile a minimal example.
-3. Run a focused test.
-4. Compare target platforms.
-5. Compare compiler versions.
-6. Inspect generated assembly when necessary.
-
-Clearly distinguish:
-
-- Confirmed source-level behavior.
-- Confirmed compiler behavior.
-- Experimentally observed behavior.
-- Reasoned assumptions.
-- Unverified hypotheses.
-
-Never report a hypothesis as a confirmed compiler characteristic.
-
-## 13. Authoritative Resources
-
-Use official resources whenever possible.
-
-- Free Pascal documentation:
-  https://www.freepascal.org/docs/
-
-- Free Pascal source downloads:
-  https://www.freepascal.org/docs/download/source/
-
-- Free Pascal source repository:
-  https://gitlab.com/freepascal.org/fpc/source
-
-- Free Pascal FAQ:
-  https://www.freepascal.org/docs/faq/
-
-- Free Pascal Programmer's Guide:
-  https://www.freepascal.org/docs-html/prog/prog.html
-
-- Free Pascal RTL reference:
-  https://www.freepascal.org/docs-html/rtl/
-
-- Free Pascal FCL reference:
-  https://www.freepascal.org/docs-html/fcl/
-
-Always select documentation corresponding to the compiler version being investigated.
+**Select docs matching investigated compiler version.**
 
 ## 14. Final Rule
 
-When answering questions about FPC internals, the agent must prioritize the actual implementation over assumptions based on language familiarity.
-
-A method's name, documentation description or Delphi equivalent is not sufficient evidence of its behavior.
-
-The goal is to understand what the specific compiler and runtime actually do on the specified target platform.
+Prioritize **actual implementation** over assumptions from language familiarity. Method name, docs, or Delphi equivalent ≠ sufficient evidence of behavior. Goal: understand what specific compiler/runtime actually do on specified target platform.

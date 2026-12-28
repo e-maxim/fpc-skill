@@ -1,142 +1,87 @@
 # Lazarus IDE and LCL Reference
 
-**Version:** 1.0
-**Scope:** Lazarus IDE, LCL architecture, widgetsets, component design, form lifecycle, design-time integration, DPI scaling.
+**Version:** 1.0 | **Scope:** Lazarus IDE, LCL architecture, widgetsets, component design, form lifecycle, design-time integration, DPI scaling.
 
 ## 1. Purpose
 
-This document defines engineering guidelines for developing applications using the Lazarus IDE and the Lazarus Component Library (LCL).
+Guidelines for Lazarus IDE and LCL development. Covers: LCL architecture/widgetset abstraction, component design/registration, form design/component streaming, event handling/message processing, widgetset-specific behavior, cross-platform GUI, DPI scaling, design-time/runtime integration.
 
-It covers:
-
-- LCL architecture and widgetset abstraction.
-- Component design and registration.
-- Form design and component streaming.
-- Event handling and message processing.
-- Widgetset-specific behavior.
-- Cross-platform GUI considerations.
-- DPI scaling and rendering.
-- Design-time and runtime integration.
-
-The agent must distinguish between LCL concepts, widgetset-specific behavior, and IDE-specific features.
+Distinguish: LCL concepts, widgetset-specific behavior, IDE-specific features.
 
 ## 2. LCL Architecture
 
-### 2.1. Widgetset abstraction
+### 2.1 Widgetset Abstraction
 
-The LCL provides a unified API across multiple platforms and toolkits.
+LCL = unified API across platforms/toolkits. Widgetset = abstraction layer mapping LCL calls to native toolkit calls.
 
-The widgetset is the abstraction layer that maps LCL calls to native toolkit calls.
-
-Supported widgetsets include:
-
-| Widgetset | Target platform |
+| Widgetset | Target |
 |---|---|
-| gtk2 | Linux, BSD (GTK 2.x) |
-| gtk3 | Linux, BSD (GTK 3.x) |
+| gtk2 | Linux/BSD (GTK 2.x) |
+| gtk3 | Linux/BSD (GTK 3.x) |
 | qt5 | Cross-platform (Qt 5) |
 | qt6 | Cross-platform (Qt 6) |
 | win32 | Windows (native Win32) |
 | win64 | Windows (native Win64) |
 | cocoa | macOS (Cocoa) |
-| lclnone | Headless / console |
+| lclnone | Headless/console |
 
-The same LCL code may behave differently depending on the widgetset.
+**Same LCL code may behave differently per widgetset. Don't assume identical behavior.**
 
-Do not assume that LCL behavior is identical across widgetsets.
+### 2.2 Component Model
 
-### 2.2. Component model
+`TComponent` ownership model. Key concepts:
 
-LCL components follow the `TComponent` ownership model.
+- **Owner** — controls lifetime.
+- **Parent** — controls visual containment/rendering.
+- **Published properties** — design-time visible, serialized by streaming.
+- **Events** — callback properties.
 
-Key concepts:
+**Owner ≠ Parent. Owner = lifetime, Parent = visual containment.**
 
-- **Owner** — controls component lifetime.
-- **Parent** — controls visual containment and rendering.
-- **Published properties** — visible at design time and serialized by streaming.
-- **Events** — callback properties for notification.
+### 2.3 Component Streaming
 
-Understand the difference between `Owner` and `Parent`.
+Published properties serialized automatically. `DefineProperties` customizes non-published serialization. `ReadComponent`/`WriteComponent` control component-level streaming. Form files (`.lfm`) store serialized data.
 
-`Owner` controls lifetime. `Parent` controls visual containment.
-
-### 2.3. Component streaming
-
-LCL uses a component streaming system for saving and loading form files.
-
-Key concepts:
-
-- Published properties are serialized automatically.
-- `DefineProperties` can customize serialization for non-published fields.
-- `ReadComponent` and `WriteComponent` control component-level streaming.
-- Form files (`.lfm`) store serialized component data.
-
-Changing a published property can affect existing form files.
-
-Treat serialized component data as a compatibility contract.
+**Changing published property affects existing form files. Treat serialized data as compatibility contract.**
 
 ## 3. Form Design
 
-### 3.1. Form lifecycle
+### 3.1 Lifecycle
 
-A form goes through the following lifecycle:
+1. Creation — constructor, component streaming loads state.
+2. Initialization — `OnCreate`.
+3. Display — `OnShow`, `OnActivate`, `OnPaint`.
+4. Interaction — user events, `On*` handlers.
+5. Hiding — `OnHide`, `OnDeactivate`.
+6. Destruction — `OnDestroy`, destructor.
 
-1. **Creation** — constructor call, component streaming loads state.
-2. **Initialization** — `OnCreate` event.
-3. **Display** — `OnShow`, `OnActivate`, `OnPaint`.
-4. **Interaction** — user events, `On*` event handlers.
-5. **Hiding** — `OnHide`, `OnDeactivate`.
-6. **Destruction** — `OnDestroy`, destructor call.
+Place init in `OnCreate`, cleanup in `OnDestroy`. **Don't put substantial logic in `OnPaint` — called frequently.**
 
-Understand the lifecycle when placing initialization or cleanup code.
+### 3.2 Creation Patterns
 
-### 3.2. Form creation patterns
+- **Auto-created** — created by project, owned by project.
+- **Visible** — created/shown on demand, owned by caller.
+- **Modal** — created, shown modally, destroyed after closing.
 
-Common patterns:
-
-- **Auto-created forms** — created automatically by the project.
-- **Visible forms** — created and shown on demand.
-- **Modal forms** — created, shown modally, destroyed after closing.
-
-Auto-created forms are owned by the project.
-
-Visible and modal forms are typically owned by the caller.
-
-### 3.3. Form events
-
-Key form events:
+### 3.3 Key Form Events
 
 | Event | Timing |
 |---|---|
-| `OnCreate` | After component streaming, before display |
+| `OnCreate` | After streaming, before display |
 | `OnDestroy` | Before destruction, after hiding |
-| `OnShow` | Before the form becomes visible |
-| `OnHide` | After the form becomes hidden |
-| `OnActivate` | When the form receives focus |
-| `OnDeactivate` | When the form loses focus |
-| `OnPaint` | When the form needs to be redrawn |
-| `OnClose` | Before the form is closed |
-| `OnCloseQuery` | Before `OnClose`, allows cancellation |
-
-Place initialization code in `OnCreate`.
-
-Place cleanup code in `OnDestroy`.
-
-Do not place substantial logic in `OnPaint` — it is called frequently.
+| `OnShow` | Before form visible |
+| `OnHide` | After form hidden |
+| `OnActivate` | Form receives focus |
+| `OnDeactivate` | Form loses focus |
+| `OnPaint` | Form needs redraw |
+| `OnClose` | Before form closed |
+| `OnCloseQuery` | Before `OnClose`, allows cancel |
 
 ## 4. Component Design
 
-### 4.1. Custom component structure
+### 4.1 Structure
 
-A custom LCL component typically includes:
-
-- Published properties.
-- Override methods for painting and behavior.
-- Event handlers.
-- Resource management.
-- Design-time registration.
-
-Example:
+Custom LCL component: published properties, override methods for paint/behavior, events, resource mgmt, design-time registration.
 
 ```pascal
 type
@@ -153,31 +98,13 @@ type
   end;
 ```
 
-### 4.2. Published properties
+### 4.2 Published Properties
 
-Published properties are:
+Design-time visible, serialized, RTTI available, Object Inspector editable. Should be: stable/well-defined, appropriate defaults, stored directives where needed, property editors where needed.
 
-- Visible at design time.
-- Serialized by component streaming.
-- Available through RTTI.
-- Editable in the Object Inspector.
+### 4.3 Properties with Side Effects
 
-Published properties should:
-
-- Be stable and well-defined.
-- Have appropriate default values.
-- Have stored directives where appropriate.
-- Support property editors where appropriate.
-
-### 4.3. Properties with side effects
-
-When a property setter has side effects (e.g., repaints the component):
-
-- Avoid infinite recursion (check if the value actually changed).
-- Avoid side effects during design-time loading.
-- Use `Designing` or `csDesigning` to detect design-time context.
-
-Example:
+Avoid infinite recursion (check value changed), avoid design-time side effects, use `Designing`/`csDesigning`:
 
 ```pascal
 procedure TMyComponent.SetColor(AValue: TColor);
@@ -191,28 +118,13 @@ begin
 end;
 ```
 
-### 4.4. Painting
+### 4.4 Painting
 
-Custom painting overrides `Paint`:
+Override `Paint`, call `inherited` when appropriate, use Canvas, avoid expensive ops in Paint, use `Invalidate` to request, `Repaint` for immediate. Paints in client area unless overridden.
 
-- Always call `inherited` when appropriate.
-- Use `Canvas` for drawing operations.
-- Avoid expensive operations in `Paint`.
-- Use `Invalidate` to request repaint.
-- Use `Repaint` to request immediate repaint.
+### 4.5 Events
 
-Painting occurs in the client area unless overridden.
-
-### 4.5. Event handling
-
-Events are callback properties:
-
-- Defined as procedural type fields.
-- Assigned in form files or code.
-- Invoked by the component.
-- May be `nil` if not assigned.
-
-Always check if an event handler is assigned before invoking:
+Procedural type fields, assigned in form files or code, invoked by component, may be `nil`. **Always check Assigned before invoking:**
 
 ```pascal
 if Assigned(OnItemClick) then
@@ -221,9 +133,7 @@ if Assigned(OnItemClick) then
 
 ## 5. Design-Time Integration
 
-### 5.1. Component registration
-
-Components are registered at design time using:
+### 5.1 Registration
 
 ```pascal
 procedure Register;
@@ -232,226 +142,109 @@ begin
 end;
 ```
 
-Registration is typically in a package unit.
+In package unit.
 
-### 5.2. Property editors
+### 5.2 Property/Component Editors
 
-Property editors customize how properties are edited in the Object Inspector.
+Property editors: `RegisterPropertyEditor(TypeInfo(TMySpecialType), nil, '', TMyPropertyEditor);`
+Component editors: double-click action, design-time mouse handling, context menu.
 
-Register property editors:
+### 5.3 Package Architecture
 
-```pascal
-RegisterPropertyEditor(TypeInfo(TMySpecialType), nil, '', TMyPropertyEditor);
-```
-
-### 5.3. Component editors
-
-Component editors provide design-time behavior for components:
-
-- Double-click action.
-- Design-time mouse handling.
-- Design-time context menu.
-
-### 5.4. Package architecture
-
-LCL packages are separated into:
-
-- **Runtime packages** — contain component implementations.
-- **Design-time packages** — contain registration and design-time code.
-
-Design-time packages depend on runtime packages.
-
-Runtime packages should not depend on IDE-specific units.
+Runtime packages = component implementations. Design-time packages = registration/design-time code. Design-time depends on runtime. **Runtime should NOT depend on IDE-specific units.**
 
 ## 6. Widgetset-Specific Behavior
 
-### 6.1. GTK2
+### 6.1 GTK2
 
-GTK2 widgetset characteristics:
+Native GTK 2.x rendering, theme-dependent, DPI may differ from Win32, threading follows GTK rules.
 
-- Native GTK 2.x rendering.
-- Theme-dependent appearance.
-- DPI handling may differ from Win32.
-- Threading model follows GTK rules.
+### 6.2 GTK3
 
-### 6.2. GTK3
+Native GTK 3.x, modern theming/CSS, improved HiDPI, different event model from GTK2.
 
-GTK3 widgetset characteristics:
+### 6.3 Win32/Win64
 
-- Native GTK 3.x rendering.
-- Modern theming and CSS support.
-- Improved HiDPI support.
-- Different event model from GTK2.
+Native Windows controls, consistent across themes, well-documented, direct API access.
 
-### 6.3. Win32/Win64
+### 6.4 Qt5/Qt6
 
-Win32/Win64 widgetset characteristics:
+Cross-platform Qt rendering, consistent appearance, Qt theming, Qt threading.
 
-- Native Windows controls.
-- Consistent appearance across themes.
-- Well-documented behavior.
-- Direct API access when needed.
-
-### 6.4. Qt5/Qt6
-
-Qt5/Qt6 widgetset characteristics:
-
-- Cross-platform Qt rendering.
-- Consistent appearance across platforms.
-- Qt-specific theming.
-- Qt threading model.
-
-### 6.5. Cross-widgetset differences
-
-Important differences between widgetsets:
+### 6.5 Cross-Widgetset Differences
 
 | Aspect | Win32 | GTK2 | Qt5 |
 |---|---|---|---|
 | Threading | Windows threads | GTK main thread | Qt main thread |
-| DPI | Per-monitor (newer Windows) | Screen DPI | Screen DPI |
+| DPI | Per-monitor (newer Win) | Screen DPI | Screen DPI |
 | Fonts | GDI fonts | Pango fonts | Qt fonts |
 | Rendering | GDI/Direct2D | Cairo | QPainter |
 
-Do not assume identical behavior across widgetsets.
+**Don't assume identical behavior across widgetsets.**
 
-## 7. Threading in LCL Applications
+## 7. Threading in LCL
 
-### 7.1. Main thread ownership
+### 7.1 Main Thread Ownership
 
-LCL controls belong to the main thread.
+LCL controls = main thread. **Don't access from workers directly.** Use: `TThread.Synchronize` (execute, wait), `TThread.Queue` (execute, don't wait), `TThread.Queue(nil, ...)` (queue without TThread ref).
 
-Do not access LCL controls from worker threads directly.
+### 7.2 Worker Thread Safety
 
-Use:
+Workers should: communicate via Synchronize/Queue, not access LCL directly, not hold locks while calling Synchronize (deadlock risk), check termination before UI access.
 
-- `TThread.Synchronize` — execute on the main thread, wait.
-- `TThread.Queue` — execute on the main thread, do not wait.
-- `TThread.Queue(nil, ...)` — queue to main thread without TThread reference.
+### 7.3 Deadlock Prevention
 
-### 7.2. Safe patterns for worker threads
-
-Worker threads should:
-
-- Communicate with the UI through `Synchronize` or `Queue`.
-- Not access LCL controls directly.
-- Not hold locks while calling `Synchronize` (deadlock risk).
-- Check for termination before accessing the UI.
-
-### 7.3. Deadlock prevention
-
-Deadlocks can occur when:
-
-- A thread holds a lock and calls `Synchronize`.
-- The main thread is waiting for the lock.
-- The main thread calls `Synchronize` while holding a lock the worker needs.
-
-Avoid nested locks and `Synchronize` calls within locked sections.
+Deadlocks when: thread holds lock + calls Synchronize, main thread waits for lock, main thread calls Synchronize while holding lock worker needs. **Avoid nested locks and Synchronize within locked sections.**
 
 ## 8. DPI Scaling
 
-### 8.1. DPI awareness
+### 8.1 Awareness
 
-DPI handling varies by widgetset and platform:
+Varies by widgetset/platform: Win32/Win64 = per-monitor (Win 8.1+), GTK3 = built-in HiDPI, Qt5/6 = built-in HiDPI, GTK2 = limited HiDPI.
 
-- Win32/Win64 — per-monitor DPI awareness on Windows 8.1+.
-- GTK3 — built-in HiDPI support.
-- Qt5/Qt6 — built-in HiDPI support.
-- GTK2 — limited HiDPI support.
+### 8.2 Custom Drawing
 
-### 8.2. Custom drawing and DPI
+Account for DPI: `Canvas.PixelsPerInch` or `Screen.PixelsPerInch`, scale dims by DPI factor, vector graphics where possible.
 
-Custom drawing code must account for DPI:
+### 8.3 Images
 
-- Use `Canvas.PixelsPerInch` or `Screen.PixelsPerInch`.
-- Scale custom dimensions by DPI factor.
-- Use vector graphics where possible.
+Multiple resolutions: 1x standard, 2x HiDPI. Load appropriate resolution per current DPI.
 
-### 8.3. DPI and images
+## 9. LCL and Cross-Platform
 
-Images should be available in multiple resolutions:
-
-- 1x for standard DPI.
-- 2x for HiDPI displays.
-- Load the appropriate resolution based on the current DPI.
-
-## 9. LCL and Cross-Platform Development
-
-### 9.1. Platform-specific code
-
-Use conditional compilation for platform-specific code:
+### 9.1 Platform-Specific Code
 
 ```pascal
 {$IFDEF WINDOWS}
-  // Windows-specific code.
+  // Windows-specific.
 {$ENDIF}
-
 {$IFDEF LINUX}
-  // Linux-specific code.
+  // Linux-specific.
 {$ENDIF}
 ```
 
-Avoid platform-specific code unless necessary.
+Avoid unless necessary.
 
-### 9.2. File paths
+### 9.2 File Paths
 
-File path handling varies by platform:
+Windows: backslash, drive letters. Linux: forward slash, no drive letters. LCL: `FilePathSeparator`, `IncludeTrailingPathSeparator`. **Use LCL path utilities.**
 
-- Windows — backslash separators, drive letters.
-- Linux — forward slash separators, no drive letters.
-- LCL provides `FilePathSeparator` and `IncludeTrailingPathSeparator`.
+### 9.3 Line Endings
 
-Use LCL path utilities for cross-platform compatibility.
+Windows: CRLF, Linux: LF, macOS: CR (legacy) / LF (modern). Use `LineEnding`.
 
-### 9.3. Line endings
+## 10. Checklist
 
-Line endings vary by platform:
+**Component design:** published properties stable/well-defined, setters avoid infinite recursion, design-time/runtime separated, resource mgmt correct, painting efficient/correct.
 
-- Windows — CRLF.
-- Linux — LF.
-- macOS — CR (legacy) or LF (modern).
+**Form design:** lifecycle events correct, auto-created/visible distinguished, modal handled correctly, streaming compatibility considered.
 
-Use `LineEnding` for platform-appropriate line endings.
+**Threading:** LCL controls only from main thread, Synchronize/Queue correct, deadlock scenarios avoided.
 
-## 10. LCL Reference Checklist
+**Cross-platform:** widgetset behavior considered, platform code isolated, DPI scaling handled.
 
-### Component design
+## 11. Final Standard
 
-- [ ] Published properties are stable and well-defined.
-- [ ] Property setters avoid infinite recursion.
-- [ ] Design-time and runtime behavior are separated.
-- [ ] Resource management is correct.
-- [ ] Painting is efficient and correct.
+LCL development suitable when: (1) components follow LCL conventions, (2) ownership/lifetime correct, (3) threading rules respected, (4) cross-platform behavior considered, (5) design-time/runtime separated, (6) streaming compatibility preserved.
 
-### Form design
-
-- [ ] Lifecycle events are used correctly.
-- [ ] Auto-created and visible forms are distinguished.
-- [ ] Modal forms are handled correctly.
-- [ ] Form streaming compatibility is considered.
-
-### Threading
-
-- [ ] LCL controls are accessed only from the main thread.
-- [ ] `Synchronize` and `Queue` are used correctly.
-- [ ] Deadlock scenarios are avoided.
-
-### Cross-platform
-
-- [ ] Widgetset-specific behavior is considered.
-- [ ] Platform-specific code is isolated.
-- [ ] DPI scaling is handled where applicable.
-
-## 11. Final Engineering Standard
-
-LCL development is considered suitable when:
-
-1. Components follow established LCL conventions.
-2. Ownership and lifetime are correct.
-3. Threading rules are respected.
-4. Cross-platform behavior is considered.
-5. Design-time and runtime concerns are separated.
-6. Streaming compatibility is preserved.
-
-The objective is not merely to create working GUI code.
-
-The objective is to create maintainable, cross-platform, and reliable GUI components suitable for industrial use.
+Objective: maintainable, cross-platform, reliable GUI components for industrial use — not just working GUI code.
