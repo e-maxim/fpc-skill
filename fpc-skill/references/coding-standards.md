@@ -126,6 +126,8 @@ end;
 - Class methods for utilities. Public fields — use properties.
 - Compound assignment `x += 5` — breaks after auto-format to `x + = 5`. Use `x := x + 5`.
 - `= True`/`= False` in conditions.
+- Direct getter/setter calls (`GetSome`/`SetSome`) — use properties instead.
+- Fields outside `private` section — declare all class fields in `private` only (except fields outside sections).
 
 **Managed type operations:**
 - **NEVER** `FillChar`/`Move` on records with managed fields — bypasses reference counting. Use ordinary assignment or `FillObject`.
@@ -177,6 +179,7 @@ end;
 
 ## 11. Comments
 
+- Comments only when behavior is non-obvious or describing a hack. Brief summary only.
 - Code speaks for itself. Comments explain **why**, not **what**.
 - Delete outdated comments and commented-out code (Git remembers).
 - `// TODO:` for tech debt. **English only.**
