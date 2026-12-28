@@ -2,384 +2,137 @@
 
 ## 1. Purpose
 
-This document defines the procedure for investigating, diagnosing, and resolving defects in Free Pascal applications.
+Structured diagnostic process for investigating, diagnosing, and resolving defects in Free Pascal applications.
 
-A bug investigation is not a code modification task. It is a structured diagnostic process that must:
+A bug investigation is **not** a code modification task. It must: reproduce failure reliably, identify root cause, distinguish symptoms from actual defect, propose minimal fix, verify independently.
 
-- Reproduce the failure reliably.
-- Identify the root cause.
-- Distinguish symptoms from the actual defect.
-- Propose the minimal corrective change.
-- Verify the fix independently.
-
-The agent must resist the temptation to fix symptoms, rewrite code, or introduce changes before the root cause is established.
+**Resist fixing symptoms, rewriting code, or introducing changes before root cause is established.**
 
 ## 2. Principles
 
 ### 2.1. Evidence over assumption
 
-Every diagnostic conclusion must be supported by evidence:
-
-- Compiler output.
-- Runtime error messages.
-- Call stacks.
-- HeapTrc reports.
-- Debugger observations.
-- Source code inspection.
-- Measured behavior.
-
-Do not claim that a particular module is the cause without examining its actual implementation or runtime behavior.
+Every conclusion must be supported by evidence: compiler output, runtime errors, call stacks, HeapTrc reports, debugger observations, source inspection, measured behavior. **Don't blame a module without examining its implementation or runtime behavior.**
 
 ### 2.2. Reproduce before fixing
 
-A defect that cannot be reproduced reliably is not yet understood.
+A defect that cannot be reproduced reliably is not understood. Before proposing a fix: construct reproducible scenario, verify consistent failure, identify minimal reproduction conditions, confirm correct behavior when trigger is absent.
 
-Before proposing a fix:
-
-1. Construct a reproducible scenario.
-2. Verify that the failure occurs consistently.
-3. Identify the minimal conditions required for reproduction.
-4. Confirm that the application behaves correctly when the triggering condition is absent.
-
-If a defect is intermittent, treat it as a concurrency, lifetime, or resource-management issue until proven otherwise.
+**Intermittent failures = concurrency, lifetime, or resource-management issue until proven otherwise.**
 
 ### 2.3. Root cause over symptoms
 
-A symptom is an observable failure. The root cause is the underlying defect that produces the failure.
-
-Fixing a symptom without fixing the root cause:
-
-- Leaves the system vulnerable to related failures.
-- Makes future debugging more difficult.
-- Often causes the same or similar failure to reappear under different conditions.
-
-Identify the root cause before implementing a correction.
+A symptom is observable failure; root cause is the underlying defect. Fixing symptoms without fixing root cause: leaves system vulnerable, makes future debugging harder, causes recurrence under different conditions.
 
 ### 2.4. Minimal safe fix
 
-The corrective change must:
-
-- Address the root cause.
-- Be the smallest modification that fully resolves the defect.
-- Not introduce new dependencies or architectural changes.
-- Preserve existing behavior unrelated to the defect.
+Must address root cause, be smallest modification that resolves defect, not introduce new dependencies/architectural changes, preserve unrelated behavior.
 
 ## 3. Investigation Workflow
 
 ### Step 1. Understand the reported failure
 
-Gather all available information:
+Gather: observed behavior, conditions, deterministic vs intermittent, error messages/exceptions/crashes, platform/compiler version/build config, recent changes.
 
-- What is the observed behavior?
-- Under what conditions does it occur?
-- Is the failure deterministic or intermittent?
-- Are there error messages, exceptions, or crash dumps?
-- Which platform, compiler version, and build configuration are involved?
-- Has the behavior changed recently?
+Ask user for: reproduction steps, error output/logs, compiler version/target platform, relevant source files. **Don't ask when info is already available.**
 
-Ask the user for:
+### Step 2. Establish baseline
 
-- Reproduction steps.
-- Error output or logs.
-- Compiler version and target platform.
-- Relevant source files or modules.
+Build project, verify it compiles, confirm reported failure occurs, document current behavior. If project doesn't compile — note as separate issue.
 
-Do not ask questions when the necessary information is already available in the project.
+### Step 3. Construct reproducible scenario
 
-### Step 2. Establish the baseline
+Simplest possible scenario: minimal program, controlled test sequence, specific input/config, particular thread interaction. Essential for confirming root cause, validating fix, preventing regression.
 
-Before investigating the defect:
-
-1. Build the project in its current configuration.
-2. Verify that it compiles without errors.
-3. Confirm that the reported failure actually occurs.
-4. Document the current behavior.
-
-If the project does not compile, note this as a separate issue that must be resolved before debugging.
-
-### Step 3. Construct a reproducible scenario
-
-Create the simplest possible scenario that reproduces the failure.
-
-This may involve:
-
-- A minimal program that isolates the defect.
-- A controlled test sequence.
-- A specific input or configuration.
-- A particular thread interaction.
-
-A reproducible scenario is essential for:
-
-- Confirming the root cause.
-- Validating the fix.
-- Preventing regression.
-
-If the failure is intermittent, attempt to:
-
-- Identify timing or state dependencies.
-- Examine shared mutable state.
-- Check object lifetime across threads.
-- Inspect resource cleanup order.
+For intermittent failures: identify timing/state dependencies, examine shared mutable state, check object lifetime across threads, inspect resource cleanup order.
 
 ### Step 4. Isolate the defect
 
-Narrow the scope of the failure to a specific module, class, method, or code path.
+Narrow scope to specific module/class/method/code path. Use: compiler/runtime diagnostics, debugger breakpoints/watches, log output, HeapTrc, source inspection, call stack analysis.
 
-Use:
-
-- Compiler and runtime diagnostics.
-- Debugger breakpoints and watches.
-- Log output.
-- HeapTrc reports.
-- Source code inspection.
-- Call stack analysis.
-
-Distinguish between:
-
-- The module where the failure manifests.
-- The module where the defect actually originates.
-
-A crash in module A may be caused by a defect in module B that corrupted shared state.
+**Distinguish:** module where failure manifests vs module where defect originates. A crash in module A may be caused by defect in module B corrupting shared state.
 
 ### Step 5. Examine the source
 
-When the defect is isolated:
+When isolated: read relevant source files, identify code path to failure, check object lifetime/ownership, synchronization/shared state, managed types/low-level memory ops, version-specific compiler behavior, platform-specific implementation.
 
-1. Read the relevant source files.
-2. Identify the actual code path that leads to the failure.
-3. Check object lifetime and ownership.
-4. Check synchronization and shared state.
-5. Check managed types and low-level memory operations.
-6. Check version-specific compiler behavior.
-7. Check platform-specific implementation details.
+Follow call chain from failure point to root cause.
 
-Follow the call chain from the failure point to the root cause.
+### Step 6. Formulate hypothesis
 
-### Step 6. Formulate a hypothesis
+Before implementing: state root cause clearly, explain why it produces observed failure, identify manifest conditions, propose minimal corrective change, explain why change addresses root cause.
 
-Before implementing a fix:
-
-1. State the root cause clearly.
-2. Explain why it produces the observed failure.
-3. Identify the conditions under which the defect manifests.
-4. Propose the minimal corrective change.
-5. Explain why the change addresses the root cause.
-
-If multiple hypotheses are possible, design tests or observations that distinguish between them.
+If multiple hypotheses: design tests/observations that distinguish between them.
 
 ### Step 7. Implement the fix
 
-Apply the minimal corrective change.
-
-Ensure:
-
-- Correct types and declarations.
-- Proper initialization and cleanup.
-- Exception safety.
-- Correct object ownership.
-- Appropriate synchronization.
-- Consistent naming and formatting.
-- Compatibility with the target compiler version and platform.
-
-Do not mix unrelated improvements into the same change.
+Apply minimal corrective change. Ensure: correct types/declarations, proper init/cleanup, exception safety, correct ownership, appropriate synchronization, consistent naming/formatting, compatibility with target compiler/platform. **Don't mix unrelated improvements.**
 
 ### Step 8. Verify the fix
 
-Verify the fix using available methods:
-
-1. Compile the project.
-2. Run the reproducible scenario.
-3. Confirm that the failure no longer occurs.
-4. Run existing tests if available.
-5. Test related scenarios that share the same code path.
-6. Verify exception and error paths.
-7. Test on all relevant platforms if applicable.
-
-Do not claim that the fix is verified unless the relevant scenario has actually been executed.
+Compile, run reproducible scenario, confirm failure no longer occurs, run existing tests, test related scenarios sharing code path, verify exception/error paths, test on all relevant platforms. **Don't claim verified unless scenario actually executed.**
 
 ### Step 9. Check for regression
 
-After confirming that the fix works:
-
-1. Run the full test suite if available.
-2. Test scenarios that share adjacent code paths.
-3. Verify that no unrelated behavior has changed.
-4. Inspect heaptrc output if memory management is involved.
-5. Test concurrent scenarios if threading is involved.
-
-If a regression is detected, revert the change and reconsider the approach.
+Run full test suite, test adjacent code paths, verify no unrelated behavior changed, inspect HeapTrc output if memory involved, test concurrent scenarios if threading involved. **Revert and reconsider if regression detected.**
 
 ### Step 10. Report findings
 
-Present:
-
-- The reported failure.
-- The reproducible scenario.
-- The root cause.
-- The corrective change.
-- Why this approach was selected.
-- What was actually verified.
-- What remains unverified.
-- Any relevant limitations or caveats.
+Present: reported failure, reproducible scenario, root cause, corrective change, why this approach, what was actually verified, what remains unverified, relevant limitations/caveats.
 
 ## 4. Common Defect Categories
 
 ### 4.1. Memory errors
 
-Symptoms include:
+Symptoms: access violations, random crashes, corrupted data, HeapTrc leak reports, intermittent failures.
 
-- Access violations.
-- Random crashes.
-- Corrupted data.
-- HeapTrc leak reports.
-- Intermittent failures.
+Causes: use-after-free, double-free, uninitialized pointers, incorrect ownership, lost/circular references, managed type manipulation, incorrect low-level memory ops.
 
-Common causes:
-
-- Use-after-free.
-- Double-free.
-- Uninitialized pointers.
-- Incorrect ownership.
-- Lost references.
-- Circular references.
-- Managed type manipulation.
-- Incorrect low-level memory operations.
-
-Investigation approach:
-
-1. Build with `-gh -gl -O-`.
-2. Run with HeapTrc enabled.
-3. Inspect the report for allocation stacks.
-4. Trace ownership of the affected object.
-5. Check lifetime rules at every access point.
-6. Verify that no low-level operation bypasses managed-type semantics.
+**Approach:** build with `-gh -gl -O-` → run with HeapTrc → inspect allocation stacks → trace ownership → check lifetime at every access → verify no low-level ops bypass managed-type semantics.
 
 ### 4.2. Concurrency errors
 
-Symptoms include:
+Symptoms: intermittent crashes, data races, deadlocks, starvation, inconsistent state, non-reproducible failures.
 
-- Intermittent crashes.
-- Data races.
-- Deadlocks.
-- Starvation.
-- Inconsistent state.
-- Non-reproducible failures.
+Causes: unsynchronized shared mutable state, incorrect lock ordering, destruction of objects accessed by other threads, destruction of in-use sync primitives, non-thread-safe ref counting, callbacks on unexpected threads.
 
-Common causes:
+**Approach:** identify all shared mutable state → map every access → identify sync mechanism at each → check lock ordering → verify object lifetime across threads → verify shutdown ordering → check callbacks don't retain destroyed object refs.
 
-- Unsynchronized shared mutable state.
-- Incorrect lock ordering.
-- Destruction of objects accessed by other threads.
-- Destruction of synchronization primitives still in use.
-- Reference counting that is not thread-safe.
-- Callbacks executing on unexpected threads.
+### 4.3. Type errors and casting
 
-Investigation approach:
+Symptoms: invalid type casts, access violations on object refs, unexpected method dispatch, RTTI failures.
 
-1. Identify all shared mutable state.
-2. Map every access point.
-3. Identify the synchronization mechanism at each access.
-4. Check lock ordering.
-5. Verify object lifetime across thread boundaries.
-6. Verify shutdown ordering.
-7. Check that callbacks do not retain references to destroyed objects.
+Causes: casting to incompatible type, using reference after destroy, interface model mismatch, incorrect class hierarchy assumptions.
 
-### 4.3. Type errors and casting defects
-
-Symptoms include:
-
-- Invalid type casts.
-- Access violations on object references.
-- Unexpected method dispatch.
-- RTTI failures.
-
-Common causes:
-
-- Casting to an incompatible type.
-- Using a reference after the object has been destroyed.
-- Interface model mismatch.
-- Incorrect class hierarchy assumptions.
-
-Investigation approach:
-
-1. Inspect the actual type of the reference at runtime.
-2. Trace the object's lifetime.
-3. Check class hierarchy assumptions.
-4. Verify that the cast target supports the expected interface.
+**Approach:** inspect actual runtime type → trace object lifetime → check hierarchy assumptions → verify cast target supports expected interface.
 
 ### 4.4. String and encoding defects
 
-Symptoms include:
+Symptoms: incorrect text output, truncated strings, encoding mismatches, access violations on string pointers.
 
-- Incorrect text output.
-- Truncated strings.
-- Encoding mismatches.
-- Access violations on string pointers.
+Causes: retaining pointers to string buffers, implicit encoding conversions, byte length vs character count confusion, code page mismatches.
 
-Common causes:
-
-- Retaining pointers to string buffers.
-- Implicit encoding conversions.
-- Confusing byte length with character count.
-- Code page mismatches.
-
-Investigation approach:
-
-1. Inspect string type declarations.
-2. Check for implicit conversions.
-3. Verify encoding at API boundaries.
-4. Check pointer lifetime relative to string lifetime.
+**Approach:** inspect string type declarations → check implicit conversions → verify encoding at API boundaries → check pointer lifetime relative to string lifetime.
 
 ### 4.5. Exception handling defects
 
-Symptoms include:
+Symptoms: unhandled exceptions, resource leaks after exceptions, incorrect error propagation.
 
-- Unhandled exceptions.
-- Resource leaks after exceptions.
-- Incorrect error propagation.
+Causes: missing try..finally, swallowed exceptions, exceptions during construction/destruction, incorrect exception hierarchy.
 
-Common causes:
-
-- Missing try..finally blocks.
-- Swallowed exceptions.
-- Exceptions during construction or destruction.
-- Incorrect exception hierarchy.
-
-Investigation approach:
-
-1. Trace every exception path.
-2. Verify that every acquired resource has a corresponding cleanup.
-3. Check that exceptions are not silently suppressed.
-4. Verify constructor and destructor exception safety.
+**Approach:** trace every exception path → verify every resource has cleanup → check exceptions not suppressed → verify constructor/destructor exception safety.
 
 ### 4.6. Initialization and finalization defects
 
-Symptoms include:
+Symptoms: access violations on startup, missing initialization, crashes during shutdown, unpredictable behavior depending on build order.
 
-- Access violations on startup.
-- Missing initialization.
-- Crashes during shutdown.
-- Unpredictable behavior depending on build order.
+Causes: incorrect unit init order, references to uninitialized globals, destruction order conflicts, circular init dependencies.
 
-Common causes:
-
-- Incorrect unit initialization order.
-- References to uninitialized global state.
-- Destruction order conflicts.
-- Circular initialization dependencies.
-
-Investigation approach:
-
-1. Inspect unit initialization and finalization sections.
-2. Trace global variable dependencies.
-3. Check application startup and shutdown sequences.
-4. Verify that no unit references another before it is initialized.
+**Approach:** inspect unit init/final sections → trace global variable deps → check app startup/shutdown sequences → verify no unit references another before init.
 
 ## 5. Diagnostic Tools
 
-### 5.1. Compiler diagnostics
-
-Use compiler switches to enable additional checks:
+### 5.1. Compiler switches
 
 | Switch | Purpose |
 |---|---|
@@ -389,91 +142,36 @@ Use compiler switches to enable additional checks:
 | `-Ci` | I/O checking |
 | `-gh` | Heap tracing |
 | `-gl` | Line info for debugging |
-| `-O-` | Disable optimization (diagnostic builds) |
+| `-O-` | Disable optimization (diagnostic) |
 | `-dDEBUG` | Custom debug define |
 
-Do not enable all diagnostic switches in production builds.
-
-Use them selectively in diagnostic configurations.
+Don't enable all in production. Use selectively in diagnostic configs.
 
 ### 5.2. HeapTrc
 
-HeapTrc is the primary memory diagnostic tool for FPC.
-
-See `references/memory-management.md` section 9 for detailed configuration.
-
-Key points:
-
-- Enable with `-gh -gl -O-`.
-- Use `HEAPTRC=log=file.log` to redirect output.
-- Use `keepreleased` mode for aggressive diagnostics.
-- Interpret reports in the context of application lifecycle.
+See `references/memory-management.md` section 9. Key: enable with `-gh -gl -O-`, redirect with `HEAPTRC=log=file.log`, aggressive mode `keepreleased`, interpret in context of application lifecycle.
 
 ### 5.3. Debugger
 
-The Free Pascal debugger (GDB or native) is useful for:
+GDB or native: examine variables at breakpoints, inspect call stacks, step through execution, watch memory changes, examine thread state.
 
-- Examining variable values at breakpoints.
-- Inspecting call stacks.
-- Stepping through execution.
-- Watching memory changes.
-- Examining thread state.
-
-For intermittent failures:
-
-- Set conditional breakpoints.
-- Use watch expressions for suspect variables.
-- Inspect thread state at the moment of failure.
+For intermittent: conditional breakpoints, watch expressions for suspect variables, inspect thread state at failure moment.
 
 ### 5.4. Logging
 
-Strategic log output can be more effective than a debugger for:
+Strategic logging effective for: production diagnostics, intermittent failures hard to reproduce under debugger, multi-threaded scenarios, long-running state accumulation.
 
-- Production diagnostics.
-- Intermittent failures that are difficult to reproduce under a debugger.
-- Multi-threaded scenarios.
-- Long-running state accumulation.
-
-Use logging selectively. Excessive log output obscures important signals.
-
-Log at key decision points:
-
-- Object construction and destruction.
-- State transitions.
-- Resource acquisition and release.
-- Thread entry and exit.
-- Exception handling boundaries.
+Log selectively at key decision points: object construction/destruction, state transitions, resource acquisition/release, thread entry/exit, exception handling boundaries. Excessive logging obscures signals.
 
 ## 6. Intermittent and Non-Reproducible Defects
 
-Intermittent defects are the most challenging category.
+Most challenging category. Occur under specific but unpredictable conditions; may depend on timing/state/external factors; may be affected by optimization level or build config.
 
-Common characteristics:
+**Strategy:** collect max runtime info → check shared mutable state → check object lifetime/ownership → check sync correctness → check resource leaks accumulating over time → check platform-specific timing diffs → check optimization-sensitive code paths.
 
-- They occur under specific but unpredictable conditions.
-- They may depend on timing, state, or external factors.
-- They may be affected by optimization level or build configuration.
-
-Investigation strategy:
-
-1. Collect as much runtime information as possible.
-2. Check for shared mutable state.
-3. Check object lifetime and ownership.
-4. Check synchronization correctness.
-5. Check for resource leaks that accumulate over time.
-6. Check for platform-specific timing differences.
-7. Check for optimization-sensitive code paths.
-
-If the defect cannot be reproduced:
-
-- Document the observed conditions.
-- Add targeted logging or assertions.
-- Re-test after each diagnostic change.
-- Do not introduce unrelated code changes.
+If cannot reproduce: document observed conditions, add targeted logging/assertions, re-test after each diagnostic change, **don't introduce unrelated code changes.**
 
 ## 7. Defect Report Template
-
-When presenting a defect investigation:
 
 ```
 Defect: [Brief description]
@@ -482,7 +180,7 @@ Reported behavior:
 [What the user observed]
 
 Reproducible scenario:
-[Minimal steps or program that reproduces the failure]
+[Minimal steps or program that reproduces]
 
 Root cause:
 [What actually caused the failure]
@@ -497,37 +195,17 @@ Verification:
 [What was tested and confirmed]
 
 Remaining concerns:
-[Any aspects that were not fully verified or require further investigation]
+[Any aspects not fully verified or requiring further investigation]
 ```
 
 ## 8. When to Escalate
 
-Escalate when:
+Escalate when: root cause not identified after thorough investigation, defect involves compiler internals/RTL/FCL behavior, defect appears compiler-specific or platform-specific, defect requires modifying compiler/library sources.
 
-- The root cause cannot be identified after thorough investigation.
-- The defect involves compiler internals or RTL/FCL behavior.
-- The defect appears to be compiler-specific or platform-specific.
-- The defect requires modifying compiler or library sources.
-
-In these cases:
-
-1. Document the investigation performed.
-2. Include a minimal reproducible example.
-3. Include all relevant diagnostic output.
-4. State the most likely hypotheses.
-5. Identify which information is missing.
+In these cases: document investigation, include minimal reproducible example, include all diagnostic output, state most likely hypotheses, identify missing information.
 
 ## 9. Final Engineering Standard
 
-A defect investigation is considered complete when:
+Investigation complete when: (1) root cause clearly identified and explained, (2) corrective change minimal and targeted, (3) fix verified against reproducible scenario, (4) regression testing performed where practical, (5) verification status accurately reported, (6) remaining uncertainties documented.
 
-1. The root cause is clearly identified and explained.
-2. The corrective change is minimal and targeted.
-3. The fix has been verified against the reproducible scenario.
-4. Regression testing has been performed where practical.
-5. The verification status is accurately reported.
-6. Remaining uncertainties are documented.
-
-The objective is not merely to make the failure go away.
-
-The objective is to understand and permanently resolve the underlying defect.
+Objective: understand and permanently resolve underlying defect — not merely make failure go away.
