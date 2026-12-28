@@ -89,6 +89,7 @@ end;
 - **Verb first:** `LoadSettings`, `CalculateTotalPrice`. **AVOID** `Get`/`Set` prefixes.
 - **All parameters:** `const` (except standard event handlers). **AVOID** default parameter values.
 - **Single return.** Prefer methods under 20 lines. Nesting: 2-3 levels max (use `Exit`, `Break`, `Continue`, `raise`).
+- **No nested procedures/functions** — forbidden. Declutter enclosing scope, improve readability.
 - **Pure functions:** same args = same result, no side effects. Use `inline` for performance-critical methods.
 - **AVOID** class methods for utility functions.
 
@@ -119,6 +120,7 @@ end;
 
 **AVOID:**
 - `with..do` — forbidden (obscures scope).
+- Nested procedures/functions — forbidden (declutter interface, improve readability).
 - `Assert` in Release — use `raise Exception.Create`.
 - Direct interface casting — use `as` or `Supports`.
 - Class methods for utilities. Public fields — use properties.
