@@ -33,7 +33,7 @@ Lazarus IDE, LCL, GTK2/GTK3/Windows WidgetSets, Cairo/Pango/BGRABitmap, build sy
 2. **Investigate** — source files, dependencies, compiler/library sources, documentation, tests.
 3. **Design** — evaluate correctness, complexity, compatibility, ownership, thread safety, performance, regression risks. Prefer straightforward solutions.
 4. **Implement** — consistent with existing project. Correct types, init/cleanup, exception safety, ownership, synchronization, naming — see `references/coding-standards.md`.
-5. **Verify** — compilation, unit tests, integration tests, static analysis, minimal reproducible examples, runtime measurements. Never claim compilation/testing unless actually done.
+5. **Verify** — compilation, unit tests, integration tests, static analysis, minimal reproducible examples, runtime measurements. After any module/unit change do a full rebuild (`fpc -B` / `lazbuild -B`, see `references/compiler-and-runtime.md` §5.3) — stale PPUs can cause internal compiler errors. Never claim compilation/testing unless actually done.
 6. **Report** — what changed, why, implementation details, limitations, verification status.
 
 ## Source-Based Investigation

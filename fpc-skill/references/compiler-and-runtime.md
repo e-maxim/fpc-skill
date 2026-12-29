@@ -80,7 +80,15 @@ PPU = compiler-readable unit info. Compatibility depends on compiler/compilation
 
 Strange compile/link errors: check unit search path, duplicate names, stale PPU, PPU/object build mismatch, target CPU/OS match, package dependency consistency. Clean rebuild when needed. **First identify inconsistency, don't just delete compiled files.**
 
-### 5.3 Conditional Interfaces
+### 5.3 Full Rebuild After Unit Changes
+
+**Rule:** after changing any module/unit, always do a **full rebuild**. Stale `.ppu`/`.o` files from incremental builds can cause link errors or **internal compiler errors (ICE)**; a build reusing old PPUs is not valid verification.
+
+- **CLI:** `fpc -B project.lpr` — `-B` = "Build all modules" (recompiles all used units, ignoring timestamps).
+- **Lazarus / lazbuild:** `lazbuild -B project.lpi` (`--build-all`), `-r`/`--recursive` for dependencies; IDE: **Run → Clean up and Build**.
+- `-B` does not rebuild precompiled RTL/FCL packages — rebuild those separately if changed.
+
+### 5.4 Conditional Interfaces
 
 Unit may expose different declarations based on compilation symbols. **Two builds of same source may have different effective interfaces.** Consider for package incompatibility.
 
